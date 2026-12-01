@@ -110,8 +110,8 @@ El profesor habilitó usar GitHub Actions y Railway en lugar de Azure DevOps y A
 | `lint-y-tipos` | ruff (lint y formato) y mypy en el backend; ESLint, Prettier y `tsc` en el frontend; `tsc` en los E2E | hay errores de estilo o de tipos |
 | `unitarias` | pytest y Vitest con cobertura. Publica el informe y la cobertura | falla una prueba, el dominio del backend queda por debajo de **80 %** o el frontend por debajo de **70 %** |
 | `integracion` | pytest contra **PostGIS real** y un **S3 real** (RustFS) levantados como servicios del job | falla una prueba (por ejemplo, una regla que depende de la base) |
-| `e2e` | levanta API, web (build de producción), PostGIS y Mailpit, y recorre la app en Chromium con la vista de un celular | falla un recorrido de usuario |
-| `imagenes` | **build** de las imágenes Docker de `api` y `web`, las arranca y prueba que la web reenvía `/api` a la API | el Dockerfile no construye o los contenedores no se hablan |
+| `e2e` | levanta API, web (build de producción), PostGIS y Mailpit, recorre la app en Chromium con la vista de un celular y revisa la accesibilidad con axe (WCAG 2.1 AA) | falla un recorrido de usuario o aparece una violación grave de accesibilidad |
+| `imagenes` | **build** de las imágenes Docker de `api` y `web`, las arranca y prueba que la web reenvía `/api` a la API y sirve el manifest de la PWA | el Dockerfile no construye o los contenedores no se hablan |
 | `seguridad` | gitleaks (secretos en todo el historial), pip-audit y npm audit | aparece un secreto o una vulnerabilidad alta |
 
 `integracion`, `e2e` e `imagenes` dependen de `lint-y-tipos` y `unitarias`: no se gastan
@@ -136,6 +136,10 @@ depende del código de la app.
 4. **Tag `vX.Y.Z`**: con producción verificada, crea el tag SemVer a partir del archivo
    `VERSION`. Para publicar una versión nueva se sube `VERSION` en el PR.
 
+**Tiempos medidos** (promedio de las últimas corridas): el CI completo tarda unos 2,5 minutos,
+desplegar y probar QA otros 2,5, y producción 2,5 más. Un cambio llega a QA, probado, unos
+**5 minutos después del merge**.
+
 **Otras decisiones del CD**
 
 - **Concurrencia por ambiente:** nunca hay dos despliegues al mismo ambiente a la vez, y una
@@ -144,8 +148,13 @@ depende del código de la app.
 - **Continuous Delivery, no Deployment:** producción queda siempre "a un clic" y una persona
   decide cuándo (ADR 0002).
 - **Vuelta atrás:** si una versión sale mal, se revierte el commit con un PR y el pipeline
-  despliega la anterior. En una urgencia, Railway permite volver a publicar un deployment
-  anterior desde su panel.
+  despliega la anterior, con todas sus pruebas ("roll forward"). En una urgencia, Railway
+  permite volver a publicar un deployment anterior desde su panel en segundos. Eso funciona
+  si entre medio no hubo migraciones: el código viejo no conoce la revisión nueva de la base.
+  Por eso las migraciones **solo agregan** (tablas, columnas, índices) y lo que se borra se
+  borra después, cuando ya ninguna versión en uso lo lee (expandir y contraer). La única
+  excepción fue la migración 0004, que borró el título del reclamo en el mismo paso, antes de
+  que hubiera vecinos reales.
 
 ### 4.3 Gestión de secretos
 
@@ -188,13 +197,13 @@ punta arriba. Cada prueba lleva, cuando corresponde, el ID del documento de requ
 | Nivel | Herramienta | Cantidad | Dónde corre | Qué cubre |
 | --- | --- | ---: | --- | --- |
 | Unitarias backend | pytest | 158 | CI | Reglas de negocio puras (prioridad, estados, geocerca, límites, contraseñas, fotos), sin base |
-| Unitarias frontend | Vitest + Testing Library (jsdom) | 95 | CI | Validaciones, componentes y pantallas con la API simulada |
-| Integración backend | pytest + TestClient | 71 | CI | Cada endpoint contra PostGIS y S3 reales: SQL, transacciones, roles, migraciones |
-| E2E | Playwright (Chromium, vista de celular) | 8 | CI | Recorridos completos de usuario en el navegador, con los emails atrapados en Mailpit |
+| Unitarias frontend | Vitest + Testing Library (jsdom) | 106 | CI | Validaciones, componentes y pantallas con la API simulada |
+| Integración backend | pytest + TestClient | 76 | CI | Cada endpoint contra PostGIS y S3 reales: SQL, transacciones, roles, migraciones |
+| E2E | Playwright (Chromium, vista de celular) + axe | 11 | CI | Recorridos completos de usuario en el navegador, con los emails atrapados en Mailpit, y accesibilidad de las pantallas principales |
 | Smoke | Playwright | 3 | QA y producción | Que la versión desplegada responde y la web llega a la API |
 | Integración en QA | Playwright | 5 | QA | El ambiente real: base, bucket, web, API y roles (sección 2) |
 
-Cantidades al 25/11/2026; la lista exacta sale en el informe de cada corrida.
+Cantidades al 1/12/2026 (v1.0.0); la lista exacta sale en el informe de cada corrida.
 
 **Umbrales de cobertura:** 80 % en el dominio del backend (hoy 100 %) y 70 % en el frontend
 (hoy ~94 % de líneas). Por debajo, el job falla. La cobertura total del backend se mide aparte
@@ -267,6 +276,9 @@ Otras decisiones de diseño:
 ---
 
 ## 9. Demostración para la validación
+
+El paso a paso completo, con tiempos y métricas del pipeline, está en
+[`docs/guion-de-la-demo.md`](docs/guion-de-la-demo.md). Resumen:
 
 **Cambio pedido en el código**
 

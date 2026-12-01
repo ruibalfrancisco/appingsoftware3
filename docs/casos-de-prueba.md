@@ -7,9 +7,9 @@ de cada corrida del pipeline ("Informe · ...").
 
 | Nivel | Cantidad | Dónde corre | Informe en el pipeline |
 | --- | ---: | --- | --- |
-| Unitarias (backend + frontend) | 158 + 95 | CI, en cada PR y en `main` | Informe · pruebas unitarias |
-| Integración (API + PostGIS + S3) | 71 | CI | Informe · pruebas de integración (API + PostGIS + S3) |
-| E2E en el navegador | 8 | CI | Informe · pruebas E2E (navegador) |
+| Unitarias (backend + frontend) | 158 + 106 | CI, en cada PR y en `main` | Informe · pruebas unitarias |
+| Integración (API + PostGIS + S3) | 76 | CI | Informe · pruebas de integración (API + PostGIS + S3) |
+| E2E en el navegador (incluye accesibilidad) | 11 | CI | Informe · pruebas E2E (navegador) |
 | Smoke | 3 | QA y producción, después de cada deploy | Informe · QA (smoke + integración) / Informe · producción (smoke) |
 | Integración en QA | 5 | QA, después de cada deploy | Informe · QA (smoke + integración) |
 
@@ -47,6 +47,9 @@ Otras unitarias importantes:
 | Similares (RN-01) | Radio de 50 m y como máximo 5 | `unit/test_apoyos.py::test_rn01_radio_de_50_metros_y_hasta_5_similares` |
 | Pantallas del back office (frontend) | Un vecino no ve el Tablero; un reclamo cerrado no ofrece cambios | `paginas/gestion.test.tsx` |
 | Error del backend en un formulario (CU-01 3a) | Se muestra sin perder lo cargado | `paginas/paginas.test.tsx` |
+| Novedades (CU-06, RF-20) | Lista de la más nueva a la más vieja, marca las no leídas; abrir una la marca leída y lleva al detalle; estado vacío | `paginas/novedades.test.tsx` |
+| Contador de novedades en el inicio (RF-20) | Muestra cuántas hay sin leer y lleva a Novedades | `paginas/novedades.test.tsx` |
+| Solapas de Mis reclamos (RF-18, RF-19) | "Cargados" y "Que apoyé", con la solapa activa marcada | `paginas/novedades.test.tsx` |
 
 ---
 
@@ -65,7 +68,7 @@ aplicadas.
 | IT-05 | Crear un reclamo fuera del ejido aunque el frontend lo deje (RN-06) | 422 | `integracion/test_reclamos_api.py::test_it05_fuera_del_ejido_responde_422_aunque_el_frontend_lo_permita` |
 | IT-06 | Sexto reclamo del día (RN-08) | 429 | `integracion/test_reclamos_api.py::test_it06_el_sexto_reclamo_del_dia_responde_429` |
 | IT-07 | Un vecino intenta entrar al back office o cambiar un estado | 403 | `integracion/test_gestion_api.py::test_it07_un_vecino_no_entra_al_back_office_ni_cambia_estados` |
-| IT-08 | Cada cambio de estado (RN-07) | Genera una novedad para el creador y para cada vecino que apoyó. Los avisos por email se recortaron (RF-21); las novedades quedan en la app. | `integracion/test_gestion_api.py::test_it08_cada_cambio_genera_novedades_para_el_creador_y_los_que_apoyaron` |
+| IT-08 | Cada cambio de estado (RN-07) | Genera una novedad para el creador y para cada vecino que apoyó, y cada uno la ve en Novedades de la más nueva a la más vieja; quien hizo el cambio no se avisa a sí mismo. Los avisos por email se recortaron (RF-21). | `integracion/test_gestion_api.py::test_it08_cada_cambio_genera_novedades_para_el_creador_y_los_que_apoyaron`, `integracion/test_novedades_api.py::test_it08_el_creador_y_el_que_apoyo_ven_las_novedades_de_la_mas_nueva_a_la_mas_vieja` |
 | IT-09 | Foto guardada y respuestas públicas (RNF-08) | La foto no tiene EXIF y el detalle no expone DNI ni email | `integracion/test_reclamos_api.py::test_it09_la_foto_guardada_no_tiene_exif_y_el_detalle_no_expone_datos_personales` |
 | IT-10 | Migraciones de Alembic sobre una base vacía | Suben y bajan sin errores | `integracion/test_migraciones.py::test_it10_las_migraciones_suben_y_bajan_sin_errores` |
 
@@ -82,6 +85,9 @@ Otras pruebas de integración importantes:
 | Transición no permitida (RN-05) | 409 | `integracion/test_gestion_api.py::test_rn05_transiciones_no_permitidas_responden_409` |
 | Fotos en un bucket S3 real | Se guardan y se leen del bucket; la URL que se entrega está firmada | `integracion/test_reclamos_api.py::test_las_fotos_van_a_un_bucket_s3_real` |
 | Modelos de SQLAlchemy y migraciones | Coinciden (no falta ninguna migración) | `integracion/test_migraciones.py::test_los_modelos_coinciden_con_las_migraciones` |
+| Abrir una novedad (CU-06) | Queda leída; también se pueden marcar todas juntas | `integracion/test_novedades_api.py::test_cu06_abrir_una_novedad_la_marca_leida_y_tambien_todas_juntas` |
+| Marcar la novedad de otro vecino | 404, y la novedad sigue sin leer | `integracion/test_novedades_api.py::test_la_novedad_de_otro_vecino_responde_404_y_no_se_toca` |
+| Reclamos que apoyé (RF-19) | Del apoyo más nuevo al más viejo, sin los propios | `integracion/test_novedades_api.py::test_rf19_reclamos_que_apoye_del_apoyo_mas_nuevo_al_mas_viejo_sin_los_propios` |
 
 ---
 
@@ -95,9 +101,9 @@ build de producción de la web, API, PostGIS y Mailpit, que atrapa los emails.
 | E2E-01 | Registro, verificación con el email que llega a Mailpit e ingreso (CU-01 a CU-03) | El vecino queda con la sesión iniciada | `e2e/cuentas.spec.ts` |
 | E2E-02 | Crear un reclamo completo: tipo, foto, ubicación, detalles y confirmación (CU-04) | Se crea en menos de 60 segundos (RNF-01) | `e2e/reclamos.spec.ts` |
 | E2E-03 | Encontrar un reclamo similar y apoyarlo (CU-05) | Suma el apoyo y sube la prioridad | `e2e/reclamos.spec.ts` |
-| E2E-04 | La operadora lo resuelve con la foto del después y el vecino ve el resultado (CU-07, CU-08) | El vecino ve "Resuelto", el comentario y la foto. La bandeja de Novedades llega en la etapa 6. | `e2e/gestion.spec.ts` |
+| E2E-04 | La operadora lo resuelve con la foto del después y el vecino ve la novedad (CU-06 a CU-08) | El vecino ve "Novedades, 3 sin leer" en el inicio, abre la más nueva ("Tu reclamo pasó a Resuelto") y ve el detalle con el comentario y la foto; la que abrió queda leída | `e2e/gestion.spec.ts` |
 | E2E-05 | El pin fuera de Villa Allende (CU-04 4a) | No deja confirmar la ubicación | `e2e/reclamos.spec.ts` |
-| E2E-06 | Accesibilidad con axe en las pantallas principales (RNF-06) | Pendiente (etapa de pulido) | — |
+| E2E-06 | Accesibilidad con axe en las pantallas principales (RNF-06) | Ninguna violación grave o crítica de WCAG 2.1 A/AA en 12 pantallas: públicas, del vecino y del back office | `e2e/accesibilidad.spec.ts` |
 
 También: recuperar la contraseña desde el email (CU-11), "Mis reclamos" con la ubicación en la
 lista y en el mapa, y un vecino que entra a `/tablero` ve que es solo para personal municipal.

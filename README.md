@@ -9,6 +9,8 @@ entrega y despliegue continuo.
   por qué se tomó cada decisión.
 - **[docs/casos-de-prueba.md](docs/casos-de-prueba.md)**: los casos de prueba (unitarias,
   integración, E2E, smoke e integración en QA).
+- **[docs/guion-de-la-demo.md](docs/guion-de-la-demo.md)**: paso a paso de las validaciones de
+  la defensa y métricas del pipeline (tiempos por job, pruebas y cobertura).
 
 ## Estructura
 
