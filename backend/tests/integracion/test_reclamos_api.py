@@ -223,6 +223,21 @@ def test_las_fotos_van_a_un_bucket_s3_real() -> None:
     assert "X-Amz-Signature" in url
 
 
+def test_health_fotos_contra_el_bucket_s3_real(cliente: TestClient) -> None:
+    """Lo mismo que consulta el smoke test en QA y producción después de cada deploy."""
+    settings = Settings()
+    if not settings.aws_access_key_id:
+        pytest.skip("Sin credenciales de S3 (AWS_ACCESS_KEY_ID)")
+    almacen = AlmacenS3(settings)
+    with contextlib.suppress(almacen.cliente.exceptions.BucketAlreadyOwnedByYou):
+        almacen.cliente.create_bucket(Bucket=settings.aws_s3_bucket_name)
+
+    respuesta = cliente.get("/health/fotos")
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {"status": "ok"}
+
+
 def test_rf10_direccion_del_pin_solo_con_sesion(
     vecina: TestClient, cliente_con_almacen: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

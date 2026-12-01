@@ -10,6 +10,13 @@ ambiente="${1:?Uso: conectar-bucket.sh <staging|production>}"
 
 referencia() { printf '${{fotos.%s}}' "$1"; }
 
+# `railway config apply` crea el bucket a nivel proyecto, pero cada ambiente necesita su
+# propia instancia. Sin ella, las referencias quedan vacías y la api no puede guardar fotos.
+if ! railway bucket list --environment "$ambiente" --json | jq -e 'any(.[]; .name == "fotos")' >/dev/null; then
+  echo "::error::El bucket \"fotos\" no está desplegado en ${ambiente}. En Railway: ambiente ${ambiente} → Sync desde staging → dejar solo el bucket → Deploy."
+  exit 1
+fi
+
 railway variable set --service api --environment "$ambiente" --skip-deploys \
   "AWS_ENDPOINT_URL=$(referencia ENDPOINT)" \
   "AWS_ACCESS_KEY_ID=$(referencia ACCESS_KEY_ID)" \

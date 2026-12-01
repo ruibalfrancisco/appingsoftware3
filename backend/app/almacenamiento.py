@@ -26,6 +26,10 @@ class AlmacenDeFotos(Protocol):
 
     def borrar(self, clave: str) -> None: ...
 
+    def verificar(self) -> None:
+        """Falla si el bucket no existe o las credenciales no sirven."""
+        ...
+
 
 class AlmacenS3:
     def __init__(self, settings: Settings) -> None:
@@ -60,6 +64,9 @@ class AlmacenS3:
     def borrar(self, clave: str) -> None:
         self.cliente.delete_object(Bucket=self.bucket, Key=clave)
 
+    def verificar(self) -> None:
+        self.cliente.head_bucket(Bucket=self.bucket)
+
 
 class AlmacenEnMemoria:
     """Para las pruebas: guarda los objetos en un diccionario."""
@@ -75,6 +82,9 @@ class AlmacenEnMemoria:
 
     def borrar(self, clave: str) -> None:
         self.objetos.pop(clave, None)
+
+    def verificar(self) -> None:
+        return None
 
 
 @lru_cache
