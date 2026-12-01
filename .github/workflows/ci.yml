@@ -380,6 +380,9 @@ jobs:
               worker=$(docker exec web sh -c 'ls /usr/share/nginx/html/assets/*.mjs' | head -1 | xargs basename)
               curl -fsS -D - -o /dev/null "http://localhost:8080/assets/$worker" | tee worker.txt
               grep -qi '^content-type: application/javascript' worker.txt
+              # PWA: el manifest y sus íconos se sirven (sin ellos la app no se puede instalar).
+              curl -fsS http://localhost:8080/manifest.json | jq -e '.icons | length >= 3'
+              curl -fsS -o /dev/null http://localhost:8080/icono-512.png
               exit 0
             fi
             sleep 1
