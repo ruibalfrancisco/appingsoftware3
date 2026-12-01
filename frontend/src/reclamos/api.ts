@@ -149,11 +149,20 @@ export function apoyarReclamo(id: number, gravedad: number) {
 
 export const CLAVE_MIS_RECLAMOS = ['reclamos', 'mios'] as const
 
-/** Los reclamos que cargó el vecino, del más nuevo al más viejo. */
+/** RF-18: los reclamos que cargó el vecino, del más nuevo al más viejo. */
 export function useMisReclamos(habilitada: boolean) {
   return useQuery({
     queryKey: CLAVE_MIS_RECLAMOS,
     queryFn: ({ signal }) => pedir<ReclamoResumen[]>('/reclamos/mios', { signal }),
+    enabled: habilitada,
+  })
+}
+
+/** RF-19: los reclamos de otros vecinos que apoyó, del apoyo más nuevo al más viejo. */
+export function useReclamosApoyados(habilitada: boolean) {
+  return useQuery({
+    queryKey: ['reclamos', 'apoyados'],
+    queryFn: ({ signal }) => pedir<ReclamoResumen[]>('/reclamos/apoyados', { signal }),
     enabled: habilitada,
   })
 }
