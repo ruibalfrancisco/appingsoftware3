@@ -4,6 +4,7 @@ import DetalleReclamo from './paginas/DetalleReclamo'
 import Ingreso from './paginas/Ingreso'
 import Inicio from './paginas/Inicio'
 import MisReclamos from './paginas/MisReclamos'
+import Novedades from './paginas/Novedades'
 import NuevoReclamo from './paginas/NuevoReclamo'
 import Recuperar from './paginas/Recuperar'
 import Registro from './paginas/Registro'
@@ -24,6 +25,7 @@ export const rutas: RouteObject[] = [
   { path: '/reclamos/nuevo', element: <NuevoReclamo /> },
   { path: '/mis-reclamos', element: <MisReclamos /> },
   { path: '/reclamos/:id', element: <DetalleReclamo /> },
+  { path: '/novedades', element: <Novedades /> },
   // Back office municipal (CU-07 a CU-09): el backend controla el rol en cada pedido.
   { path: '/tablero', element: <Tablero /> },
   { path: '/tablero/reclamos/:id', element: <DetalleDeGestion /> },

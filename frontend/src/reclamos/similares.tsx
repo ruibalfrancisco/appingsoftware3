@@ -217,6 +217,9 @@ export function ApoyoConfirmado({ registrado }: { registrado: ApoyoRegistrado })
       >
         Ver el reclamo
       </Link>
+      <Link to="/mis-reclamos?ver=apoyados" className="text-[17px] font-semibold text-primario">
+        Ver los reclamos que apoyé
+      </Link>
       <Link to="/" className="text-[17px] font-semibold text-primario">
         Volver al inicio
       </Link>

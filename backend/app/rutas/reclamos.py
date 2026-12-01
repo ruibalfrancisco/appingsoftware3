@@ -210,16 +210,38 @@ def crear_reclamo(
     )
 
 
-# Va antes de /reclamos/{reclamo_id}: si no, "mios" se tomaría como un número de reclamo.
+# Van antes de /reclamos/{reclamo_id}: si no, "mios" se tomaría como un número de reclamo.
 @router.get("/reclamos/mios")
 def mis_reclamos(usuario: UsuarioActual, db: DbDep, almacen: AlmacenDep) -> list[ReclamoResumen]:
-    """Los reclamos que cargó el vecino, del más nuevo al más viejo, con su ubicación."""
+    """RF-18: los reclamos que cargó el vecino, del más nuevo al más viejo, con su ubicación."""
     filas = db.execute(
         select(Reclamo, TipoReclamo)
         .join(TipoReclamo, TipoReclamo.id == Reclamo.tipo_id)
         .where(Reclamo.usuario_id == usuario.id)
         .order_by(Reclamo.creado_en.desc(), Reclamo.id.desc())
     ).all()
+    return a_resumenes(db, almacen, [(reclamo, tipo) for reclamo, tipo in filas])
+
+
+@router.get("/reclamos/apoyados")
+def reclamos_apoyados(
+    usuario: UsuarioActual, db: DbDep, almacen: AlmacenDep
+) -> list[ReclamoResumen]:
+    """RF-19: los reclamos de otros vecinos que apoyó, del apoyo más nuevo al más viejo."""
+    filas = db.execute(
+        select(Reclamo, TipoReclamo)
+        .join(TipoReclamo, TipoReclamo.id == Reclamo.tipo_id)
+        .join(Apoyo, Apoyo.reclamo_id == Reclamo.id)
+        .where(Apoyo.usuario_id == usuario.id, Apoyo.es_creador.is_(False))
+        .order_by(Apoyo.creado_en.desc(), Apoyo.id.desc())
+    ).all()
+    return a_resumenes(db, almacen, [(reclamo, tipo) for reclamo, tipo in filas])
+
+
+def a_resumenes(
+    db: Session, almacen: AlmacenDeFotos, filas: list[tuple[Reclamo, TipoReclamo]]
+) -> list[ReclamoResumen]:
+    """Cada reclamo con su tipo, su ubicación y la foto del reporte (una sola consulta)."""
     fotos = fotos_de_reporte(db, [reclamo.id for reclamo, _ in filas])
     resumenes = []
     for reclamo, tipo in filas:
