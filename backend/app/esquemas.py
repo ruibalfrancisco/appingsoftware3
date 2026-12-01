@@ -151,6 +151,25 @@ class EntradaDeHistorial(BaseModel):
     creado_en: datetime
 
 
+class Novedad(BaseModel):
+    """RF-20: un cambio de estado de un reclamo propio o de uno que el vecino apoyó."""
+
+    id: int
+    reclamo_id: int
+    numero: int
+    tipo: TipoPublico
+    estado_anterior: str | None
+    estado_nuevo: str
+    comentario: str | None
+    creado_en: datetime
+    leida: bool
+    es_propio: bool  # False: es un reclamo que apoyó
+
+
+class NovedadesSinLeer(BaseModel):
+    cantidad: int
+
+
 class EntradaDeHistorialDeGestion(EntradaDeHistorial):
     autor: str  # nombre del personal municipal, o "Vecino" para la carga
 

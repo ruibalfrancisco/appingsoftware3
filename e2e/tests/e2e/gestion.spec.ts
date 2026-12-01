@@ -7,7 +7,7 @@ const OPERADORA = {
   clave: process.env.OPERADOR_CLAVE ?? 'clave-de-prueba-1',
 }
 
-test('E2E-04 la operadora resuelve un reclamo y el vecino ve el resultado (CU-07, CU-08)', async ({
+test('E2E-04 la operadora resuelve un reclamo y el vecino ve la novedad y el resultado (CU-06 a CU-08)', async ({
   page,
   request,
   browser,
@@ -68,8 +68,20 @@ test('E2E-04 la operadora resuelve un reclamo y el vecino ve el resultado (CU-07
   )
   await compu.close()
 
-  // El vecino ve el resultado con el comentario y la foto del después (RF-22).
-  await page.goto(`/reclamos/${numero}`)
+  // CU-06: el vecino ve en el inicio que tiene novedades (una por cada cambio de estado)...
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Novedades, 3 sin leer' }).click()
+  const novedad = page
+    .getByRole('list', { name: 'Novedades' })
+    .getByRole('button')
+    .filter({ hasText: new RegExp(`Bache #${numero}(?!\\d)`) })
+    .first() // la más nueva
+  await expect(novedad).toContainText('Tu reclamo pasó a Resuelto')
+  await expect(novedad).toContainText('Bacheado y señalizado')
+
+  // ...la abre y ve el resultado con el comentario y la foto del después (RF-22).
+  await novedad.click()
+  await expect(page).toHaveURL(new RegExp(`/reclamos/${numero}$`))
   await expect(page.getByText('Resuelto', { exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Seguimiento' })).toContainText(
     'Bacheado y señalizado',
@@ -78,6 +90,10 @@ test('E2E-04 la operadora resuelve un reclamo y el vecino ve el resultado (CU-07
   await expect(despues).toBeVisible()
   // La foto viene del bucket con URL firmada y reducida a 1600 px: tiene que cargar de verdad.
   await expect.poll(() => despues.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1600)
+
+  // La que abrió quedó leída; las dos anteriores siguen esperando.
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'Novedades, 2 sin leer' })).toBeVisible()
 })
 
 test('un vecino que entra a /tablero ve que es solo para personal municipal', async ({

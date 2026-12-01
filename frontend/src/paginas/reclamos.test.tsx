@@ -540,6 +540,11 @@ describe('Similares y "Yo también lo vi" (CU-05)', () => {
       'href',
       '/reclamos/12',
     )
+    // CU-05 paso 5: el reclamo pasa a "Reclamos que apoyé".
+    expect(screen.getByRole('link', { name: 'Ver los reclamos que apoyé' })).toHaveAttribute(
+      'href',
+      '/mis-reclamos?ver=apoyados',
+    )
     const [, init] = api.mock.calls.find(([url]) => url === '/api/reclamos/12/apoyos')!
     expect(JSON.parse(init?.body as string)).toEqual({ gravedad: 9 })
     // CU-05: se apoya el existente; no se crea un reclamo nuevo ni se sube la foto.
