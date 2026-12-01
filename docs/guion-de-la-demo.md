@@ -125,5 +125,7 @@ Medidas el 1/12/2026 (promedio de las últimas corridas).
 | Smoke (QA y producción) | 3 | — |
 | Integración en QA | 5 | — |
 
-**Historia del repositorio** (al 1/12/2026): más de 20 PRs mergeados, todos con el CI en verde;
-11 corridas completas del pipeline hasta producción; versiones `v0.1.0` a `v1.0.0`.
+**Historia del repositorio** (al 1/12/2026): 25 PRs mergeados, todos con el CI en verde;
+13 corridas completas del pipeline hasta producción; versiones `v0.1.0` a `v1.0.0`. Las
+corridas que no llegaron a producción son, en su mayoría, aprobaciones rechazadas a propósito o
+reemplazadas por una corrida más nueva (*cancelled*), para juntar varios PRs en una sola versión.
