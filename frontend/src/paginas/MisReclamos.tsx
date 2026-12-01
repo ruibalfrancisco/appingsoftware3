@@ -94,7 +94,7 @@ const claseDeSolapa =
 /** Elige entre los reclamos cargados (RF-18) y los que apoyó (RF-19); queda en la URL. */
 function Solapas({ apoyados }: { apoyados: boolean }) {
   const solapa = (activa: boolean) =>
-    `${claseDeSolapa} ${activa ? 'bg-superficie text-primario shadow-sm' : 'text-texto-2'}`
+    `${claseDeSolapa} ${activa ? 'bg-superficie text-primario shadow-sm' : 'text-texto'}`
   return (
     <nav
       aria-label="Qué reclamos ver"
