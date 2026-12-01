@@ -125,6 +125,8 @@ depende del código de la app.
 2. **QA (staging)**, automático:
    - aplica la infraestructura (`railway config apply`). Sin `--confirm-destructive`, Railway
      rechaza cualquier cambio que borre recursos;
+   - conecta el bucket de fotos a la `api` por referencia. Si el bucket no está desplegado en
+     ese ambiente, el deploy se corta acá, antes de publicar nada;
    - anota la versión (`VERSION`) y el commit en la imagen, y sube `api` y `web` con
      `railway up --ci`;
    - Railway corre `alembic upgrade head` antes de pasarle tráfico a la versión nueva. Si las
@@ -196,11 +198,11 @@ punta arriba. Cada prueba lleva, cuando corresponde, el ID del documento de requ
 
 | Nivel | Herramienta | Cantidad | Dónde corre | Qué cubre |
 | --- | --- | ---: | --- | --- |
-| Unitarias backend | pytest | 158 | CI | Reglas de negocio puras (prioridad, estados, geocerca, límites, contraseñas, fotos), sin base |
+| Unitarias backend | pytest | 160 | CI | Reglas de negocio puras (prioridad, estados, geocerca, límites, contraseñas, fotos), sin base |
 | Unitarias frontend | Vitest + Testing Library (jsdom) | 106 | CI | Validaciones, componentes y pantallas con la API simulada |
-| Integración backend | pytest + TestClient | 76 | CI | Cada endpoint contra PostGIS y S3 reales: SQL, transacciones, roles, migraciones |
+| Integración backend | pytest + TestClient | 77 | CI | Cada endpoint contra PostGIS y S3 reales: SQL, transacciones, roles, migraciones |
 | E2E | Playwright (Chromium, vista de celular) + axe | 11 | CI | Recorridos completos de usuario en el navegador, con los emails atrapados en Mailpit, y accesibilidad de las pantallas principales |
-| Smoke | Playwright | 3 | QA y producción | Que la versión desplegada responde y la web llega a la API |
+| Smoke | Playwright | 5 | QA y producción | Que la versión desplegada responde, llega a la base y al bucket de fotos, y que la web llega a la API |
 | Integración en QA | Playwright | 5 | QA | El ambiente real: base, bucket, web, API y roles (sección 2) |
 
 Cantidades al 1/12/2026 (v1.0.0); la lista exacta sale en el informe de cada corrida.
@@ -309,6 +311,15 @@ El paso a paso completo, con tiempos y métricas del pipeline, está en
 
 ## 10. Limitaciones conocidas
 
+- **Un incidente real: producción sin bucket (1/12/2026).** Al verificar la v1.0.0 en
+  producción, el Tablero respondía error 500. Causa: `railway config apply` crea el bucket a
+  nivel proyecto, pero cada ambiente necesita su propia instancia, y en producción nunca se
+  desplegó. Sin ella, las credenciales llegaban vacías a la `api`. El pipeline estaba en verde
+  porque el smoke no tocaba nada que usara fotos. Arreglo, en la v1.0.1: se desplegó el bucket
+  en producción; el smoke suma `/health/fotos`, que confirma que la `api` llega al bucket, y
+  una consulta de solo lectura a la base; y el paso que conecta el bucket corta el deploy si
+  falta. Lección: el smoke tiene que tocar cada dependencia externa de la aplicación, no solo
+  confirmar que el proceso arrancó.
 - **Una réplica por servicio en los dos ambientes:** es el límite del plan usado. La
   configuración para más réplicas ya está en `railway.ts`.
 - **Sin registry externo de imágenes:** Railway construye y guarda cada imagen a partir del

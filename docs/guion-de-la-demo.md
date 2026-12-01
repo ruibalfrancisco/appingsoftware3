@@ -29,6 +29,7 @@ git switch main; git pull
 git switch -c demo/cambio-pedido
 # Hacer el cambio que pida el profesor. Si es un texto visible, por ejemplo la bajada del
 # inicio: frontend/src/paginas/Inicio.tsx ("Reportá baches, luminarias rotas...").
+# Subir también VERSION (por ejemplo, de 1.0.1 a 1.0.2): al aprobar se crea el tag nuevo.
 git commit -am "feat: <el cambio pedido>"
 git push -u origin demo/cambio-pedido
 gh pr create --fill
@@ -41,9 +42,9 @@ gh pr create --fill
 | 3. Build | Job `imagenes`: construye las imágenes Docker y las prueba | Corrida de deploy → `ci / imagenes` | ~2,5 min (CI) |
 | 4. Deploy a QA | Job **"QA (staging)"**: infraestructura, deploy, espera del commit nuevo en `/health` | Corrida de deploy | ~2,5 min |
 | 5. QA refleja el cambio | El cambio en la web de QA y el commit nuevo en `/api/health` | URL de QA | — |
-| 6. Pruebas de integración en QA | **"Informe · QA (smoke + integración)"** (8 pruebas) y el artefacto `informe-qa` (HTML de Playwright) | *Summary* de la corrida | incluido en el paso 4 |
+| 6. Pruebas de integración en QA | **"Informe · QA (smoke + integración)"** (10 pruebas) y el artefacto `informe-qa` (HTML de Playwright) | *Summary* de la corrida | incluido en el paso 4 |
 | 7. Aprobación manual | **Review deployments** → `production` → comentario → **Approve and deploy** | Corrida de deploy (*Waiting*) | — |
-| 8. Producción | Job "Producción", **"Informe · producción (smoke)"** y el cambio en la URL de producción | Corrida y URL | ~2,5 min |
+| 8. Producción | Job "Producción", **"Informe · producción (smoke)"** (5 pruebas), el tag nuevo y el cambio en la URL de producción | Corrida, *Tags* y URL | ~2,5 min |
 
 Si el texto cambiado lo verifica alguna prueba, el CI del PR falla: es lo esperado. Se
 actualiza la prueba en el mismo PR y se muestra que el pipeline lo detectó.
@@ -91,6 +92,7 @@ Para limpiar: cerrar el PR y borrar la rama (`git switch main; git branch -D dem
 | Producción espera detrás de otra aprobación | Rechazar la aprobación vieja (*Reject*); la nueva ya incluye todo. |
 | Railway o GitHub lentos | Mostrar la última corrida completa en *Actions* y sus informes. |
 | Hay que volver atrás | Revertir el commit con un PR (`git revert`) y seguir el pipeline. En una urgencia: en Railway, el deployment anterior → *Redeploy*. Sirve si no hubo migraciones en el medio (ver `decisiones.md`, 4.2). |
+| En el smoke falla "la API llega al bucket de fotos" | Ese ambiente no tiene el bucket desplegado. En Railway: elegir el ambiente → *Sync* desde staging → dejar solo el bucket `fotos` → *Deploy*. Después, volver a correr el deploy. |
 
 ---
 
@@ -118,14 +120,14 @@ Medidas el 1/12/2026 (promedio de las últimas corridas).
 
 | | Cantidad | Cobertura |
 | --- | ---: | --- |
-| Unitarias backend | 158 | 100 % del dominio (umbral 80 %); 67 % de todo el backend |
+| Unitarias backend | 160 | 100 % del dominio (umbral 80 %); 67 % de todo el backend |
 | Unitarias frontend | 106 | 94 % de líneas (umbral 70 %) |
-| Integración backend | 76 | 90 % de todo el backend |
+| Integración backend | 77 | 90 % de todo el backend |
 | E2E (incluye accesibilidad) | 11 | 12 pantallas revisadas con axe |
-| Smoke (QA y producción) | 3 | — |
+| Smoke (QA y producción) | 5 | — |
 | Integración en QA | 5 | — |
 
-**Historia del repositorio** (al 1/12/2026): 25 PRs mergeados, todos con el CI en verde;
-13 corridas completas del pipeline hasta producción; versiones `v0.1.0` a `v1.0.0`. Las
+**Historia del repositorio** (al 1/12/2026): 26 PRs mergeados, todos con el CI en verde;
+14 corridas completas del pipeline hasta producción; versiones `v0.1.0` a `v1.0.1`. Las
 corridas que no llegaron a producción son, en su mayoría, aprobaciones rechazadas a propósito o
 reemplazadas por una corrida más nueva (*cancelled*), para juntar varios PRs en una sola versión.

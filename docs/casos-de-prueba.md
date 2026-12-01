@@ -7,10 +7,10 @@ de cada corrida del pipeline ("Informe · ...").
 
 | Nivel | Cantidad | Dónde corre | Informe en el pipeline |
 | --- | ---: | --- | --- |
-| Unitarias (backend + frontend) | 158 + 106 | CI, en cada PR y en `main` | Informe · pruebas unitarias |
-| Integración (API + PostGIS + S3) | 76 | CI | Informe · pruebas de integración (API + PostGIS + S3) |
+| Unitarias (backend + frontend) | 160 + 106 | CI, en cada PR y en `main` | Informe · pruebas unitarias |
+| Integración (API + PostGIS + S3) | 77 | CI | Informe · pruebas de integración (API + PostGIS + S3) |
 | E2E en el navegador (incluye accesibilidad) | 11 | CI | Informe · pruebas E2E (navegador) |
-| Smoke | 3 | QA y producción, después de cada deploy | Informe · QA (smoke + integración) / Informe · producción (smoke) |
+| Smoke | 5 | QA y producción, después de cada deploy | Informe · QA (smoke + integración) / Informe · producción (smoke) |
 | Integración en QA | 5 | QA, después de cada deploy | Informe · QA (smoke + integración) |
 
 Rutas: las de backend son relativas a `backend/tests/`, las de frontend a `frontend/src/` y
@@ -84,6 +84,7 @@ Otras pruebas de integración importantes:
 | Recorrido del back office (CU-08) | Pendiente → En revisión → En proceso → Resuelto, con la foto del después | `integracion/test_gestion_api.py::test_cu08_recorrido_completo_hasta_resuelto_con_foto_del_despues` |
 | Transición no permitida (RN-05) | 409 | `integracion/test_gestion_api.py::test_rn05_transiciones_no_permitidas_responden_409` |
 | Fotos en un bucket S3 real | Se guardan y se leen del bucket; la URL que se entrega está firmada | `integracion/test_reclamos_api.py::test_las_fotos_van_a_un_bucket_s3_real` |
+| `/health/fotos` contra el bucket S3 real | Responde `ok`: es lo mismo que consulta el smoke después de cada deploy | `integracion/test_reclamos_api.py::test_health_fotos_contra_el_bucket_s3_real` |
 | Modelos de SQLAlchemy y migraciones | Coinciden (no falta ninguna migración) | `integracion/test_migraciones.py::test_los_modelos_coinciden_con_las_migraciones` |
 | Abrir una novedad (CU-06) | Queda leída; también se pueden marcar todas juntas | `integracion/test_novedades_api.py::test_cu06_abrir_una_novedad_la_marca_leida_y_tambien_todas_juntas` |
 | Marcar la novedad de otro vecino | 404, y la novedad sigue sin leer | `integracion/test_novedades_api.py::test_la_novedad_de_otro_vecino_responde_404_y_no_se_toca` |
@@ -119,6 +120,8 @@ corren también en producción.
 | Caso | Resultado esperado | Prueba |
 | --- | --- | --- |
 | `/health` de la API | `ok`, con la versión y **el commit que se acaba de desplegar** | `smoke/sistema.spec.ts` |
+| La API lee la base | `/tipos` devuelve el catálogo (solo lectura): la API llega a PostGIS | `smoke/sistema.spec.ts` |
+| La API llega al bucket de fotos | `/health/fotos` responde `ok` (si el ambiente no tiene bucket, responde 503 y el deploy falla) | `smoke/sistema.spec.ts` |
 | `/api/health` a través de la web | La web reenvía a la API por la red privada | `smoke/sistema.spec.ts` |
 | La web carga | Muestra la pantalla de inicio y "API conectada" | `smoke/sistema.spec.ts` |
 
