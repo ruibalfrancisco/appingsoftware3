@@ -112,7 +112,7 @@ El profesor habilitó usar GitHub Actions y Railway en lugar de Azure DevOps y A
 | `integracion` | pytest contra **PostGIS real** y un **S3 real** (RustFS) levantados como servicios del job | falla una prueba (por ejemplo, una regla que depende de la base) |
 | `e2e` | levanta API, web (build de producción), PostGIS y Mailpit, recorre la app en Chromium con la vista de un celular y revisa la accesibilidad con axe (WCAG 2.1 AA) | falla un recorrido de usuario o aparece una violación grave de accesibilidad |
 | `imagenes` | **build** de las imágenes Docker de `api` y `web`, las arranca y prueba que la web reenvía `/api` a la API y sirve el manifest de la PWA | el Dockerfile no construye o los contenedores no se hablan |
-| `seguridad` | gitleaks (secretos en todo el historial), pip-audit y npm audit | aparece un secreto o una vulnerabilidad alta |
+| `seguridad` | gitleaks (secretos en todo el historial), pip-audit y npm audit de las dependencias de producción | aparece un secreto o una vulnerabilidad alta en algo que se despliega |
 
 `integracion`, `e2e` e `imagenes` dependen de `lint-y-tipos` y `unitarias`: no se gastan
 minutos ni se construye nada si lo básico falla. `seguridad` corre en paralelo porque no
@@ -238,6 +238,11 @@ se borra.
   el pipeline al publicar en producción.
 - **Dependabot:** actualizaciones semanales agrupadas. Hasta el final solo se aceptan menores y
   parches; las alertas de seguridad llegan igual.
+- **Vulnerabilidades en herramientas de desarrollo:** el job `seguridad` bloquea solo por lo que
+  llega a producción (`npm audit --omit=dev`), para que una alerta en una herramienta de
+  desarrollo no frene un deploy. Esas alertas las avisa Dependabot y se arreglan con un PR
+  normal. Caso real: el 1/12/2026 avisó de una vulnerabilidad crítica de `cross-spawn` 7.0.6,
+  que trae eslint, y se actualizó a 7.1.2.
 
 ---
 
