@@ -1,8 +1,8 @@
-import { ClipboardList, MapPin, Plus } from 'lucide-react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { ClipboardList, MapPin, Plus, Users } from 'lucide-react'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { Alerta, Pantalla } from '../componentes/ui'
 import { useSesion } from '../cuentas/api'
-import { useMisReclamos, type ReclamoResumen } from '../reclamos/api'
+import { useMisReclamos, useReclamosApoyados, type ReclamoResumen } from '../reclamos/api'
 import { EstadoBadge } from '../reclamos/EstadoBadge'
 import { fecha, textoDeUbicacion } from '../reclamos/formato'
 import IconoTipo from '../reclamos/IconoTipo'
@@ -56,16 +56,21 @@ function TarjetaDeReclamo({ reclamo }: { reclamo: ReclamoResumen }) {
   )
 }
 
-function SinReclamos() {
+function SinReclamos({ apoyados }: { apoyados: boolean }) {
+  const Icono = apoyados ? Users : ClipboardList
   return (
     <div className="flex flex-col items-center gap-4 rounded-tarjeta bg-superficie px-4 py-10 text-center ring-1 ring-slate-200">
       <span className="grid size-16 place-items-center rounded-full bg-teal-50 text-primario">
-        <ClipboardList aria-hidden className="size-8" />
+        <Icono aria-hidden className="size-8" />
       </span>
       <div className="flex flex-col gap-1">
-        <h2 className="font-display text-[19px] font-semibold">Todavía no cargaste reclamos</h2>
+        <h2 className="font-display text-[19px] font-semibold">
+          {apoyados ? 'Todavía no apoyaste reclamos' : 'Todavía no cargaste reclamos'}
+        </h2>
         <p className="text-[15px] text-texto-2">
-          Cuando reportes un problema, lo vas a ver acá con su ubicación y su estado.
+          {apoyados
+            ? 'Si al cargar un reclamo ya hay uno igual cerca, sumá tu apoyo con “Yo también lo vi” y lo vas a ver acá.'
+            : 'Cuando reportes un problema, lo vas a ver acá con su ubicación y su estado.'}
         </p>
       </div>
       <Link
@@ -78,14 +83,50 @@ function SinReclamos() {
   )
 }
 
-function cuantos(cantidad: number): string {
+function cuantos(cantidad: number, apoyados: boolean): string {
+  if (apoyados) return cantidad === 1 ? 'Apoyaste 1 reclamo.' : `Apoyaste ${cantidad} reclamos.`
   return cantidad === 1 ? 'Tenés 1 reclamo cargado.' : `Tenés ${cantidad} reclamos cargados.`
+}
+
+const claseDeSolapa =
+  'flex h-11 items-center justify-center rounded-[10px] text-[15px] font-semibold transition-colors'
+
+/** Elige entre los reclamos cargados (RF-18) y los que apoyó (RF-19); queda en la URL. */
+function Solapas({ apoyados }: { apoyados: boolean }) {
+  const solapa = (activa: boolean) =>
+    `${claseDeSolapa} ${activa ? 'bg-superficie text-primario shadow-sm' : 'text-texto'}`
+  return (
+    <nav
+      aria-label="Qué reclamos ver"
+      className="grid grid-cols-2 rounded-tarjeta bg-slate-200/70 p-1"
+    >
+      <Link
+        to="/mis-reclamos"
+        replace
+        aria-current={apoyados ? undefined : 'page'}
+        className={solapa(!apoyados)}
+      >
+        Cargados
+      </Link>
+      <Link
+        to="/mis-reclamos?ver=apoyados"
+        replace
+        aria-current={apoyados ? 'page' : undefined}
+        className={solapa(apoyados)}
+      >
+        Que apoyé
+      </Link>
+    </nav>
+  )
 }
 
 /** Los reclamos del vecino: todos en el mapa y, abajo, la lista con su ubicación y estado. */
 export default function MisReclamos() {
   const sesion = useSesion()
-  const reclamos = useMisReclamos(Boolean(sesion.data))
+  const apoyados = useSearchParams()[0].get('ver') === 'apoyados'
+  const cargados = useMisReclamos(Boolean(sesion.data) && !apoyados)
+  const deOtros = useReclamosApoyados(Boolean(sesion.data) && apoyados)
+  const reclamos = apoyados ? deOtros : cargados
   const navegar = useNavigate()
 
   if (sesion.isPending)
@@ -98,9 +139,10 @@ export default function MisReclamos() {
   return (
     <Pantalla
       titulo="Mis reclamos"
-      bajada={lista.length > 0 ? cuantos(lista.length) : undefined}
+      bajada={lista.length > 0 ? cuantos(lista.length, apoyados) : undefined}
       volverA="/"
     >
+      <Solapas apoyados={apoyados} />
       {reclamos.isPending && (
         <div className="flex flex-col gap-3" aria-hidden>
           <div className="h-56 animate-pulse rounded-hoja bg-slate-200" />
@@ -109,7 +151,7 @@ export default function MisReclamos() {
         </div>
       )}
       {reclamos.isError && <Alerta tipo="error">{reclamos.error.message}</Alerta>}
-      {reclamos.isSuccess && lista.length === 0 && <SinReclamos />}
+      {reclamos.isSuccess && lista.length === 0 && <SinReclamos apoyados={apoyados} />}
       {lista.length > 0 && (
         <>
           <MapaDeReclamos
@@ -117,7 +159,10 @@ export default function MisReclamos() {
             onElegir={(id) => void navegar(`/reclamos/${id}`)}
             className="h-56 rounded-hoja shadow-sm ring-1 ring-slate-300"
           />
-          <ul aria-label="Tus reclamos" className="flex flex-col gap-3">
+          <ul
+            aria-label={apoyados ? 'Reclamos que apoyaste' : 'Tus reclamos'}
+            className="flex flex-col gap-3"
+          >
             {lista.map((reclamo) => (
               <li key={reclamo.id}>
                 <TarjetaDeReclamo reclamo={reclamo} />

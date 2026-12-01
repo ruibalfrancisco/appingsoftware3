@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ClipboardList, LayoutDashboard, Plus } from 'lucide-react'
+import { Bell, ClipboardList, LayoutDashboard, Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { obtenerSalud } from '../api'
 import { CLAVE_SESION, cuentas, useSesion } from '../cuentas/api'
+import { useNovedadesSinLeer } from '../novedades/api'
 
 function EstadoDelSistema() {
   const salud = useQuery({ queryKey: ['salud'], queryFn: ({ signal }) => obtenerSalud(signal) })
@@ -44,6 +45,7 @@ export default function Inicio() {
     onSuccess: () => clienteQuery.setQueryData(CLAVE_SESION, null),
   })
   const usuario = sesion.data
+  const sinLeer = useNovedadesSinLeer(usuario?.rol === 'vecino').data ?? 0
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-4 py-12">
@@ -85,6 +87,22 @@ export default function Inicio() {
                 className={`${claseBoton} gap-2 border border-primario text-primario`}
               >
                 <ClipboardList aria-hidden className="size-5" /> Mis reclamos
+              </Link>
+              {/* RF-20: el contador de novedades sin leer. */}
+              <Link
+                to="/novedades"
+                aria-label={sinLeer > 0 ? `Novedades, ${sinLeer} sin leer` : 'Novedades'}
+                className={`${claseBoton} gap-2 border border-primario text-primario`}
+              >
+                <Bell aria-hidden className="size-5" /> Novedades
+                {sinLeer > 0 && (
+                  <span
+                    aria-hidden
+                    className="grid min-w-6 place-items-center rounded-full bg-error px-1.5 text-[13px] leading-6 font-bold text-white motion-safe:animate-aparecer"
+                  >
+                    {sinLeer}
+                  </span>
+                )}
               </Link>
             </>
           ) : (
