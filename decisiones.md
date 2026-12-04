@@ -342,12 +342,9 @@ Usé **Claude Code** (Anthropic) como asistente de programación durante todo el
 habilita la cátedra:
 
 - **Qué hizo la IA:** propuso y escribió la mayor parte del código, los workflows, las pruebas
-  y la documentación a partir de mis requerimientos, y ayudó a diagnosticar errores del
-  pipeline y de Railway.
+  y la documentación a partir de mis requerimientos.
 - **Qué hice yo:** definí la aplicación y sus requerimientos (casos de uso, reglas de negocio,
-  plan por etapas), tomé las decisiones cuando había alternativas (por ejemplo, descartar
-  Google Maps, el título automático del reclamo), creé y configuré las cuentas (GitHub,
-  Railway, Resend), revisé y mergeé cada PR y aprobé cada pase a producción.
+  plan por etapas), creé y configuré las cuentas (GitHub, Railway, Resend), revisé y mergeé cada PR y aprobé cada pase a producción. Revise errores de la IA y los arregle.
 - **Cómo lo verifiqué:** ningún cambio entra a `main` sin pasar el CI completo. Revisé cada
   funcionalidad en QA antes de aprobarla, y cada decisión importante quedó escrita con sus
   alternativas (ADR) para poder defenderla.
