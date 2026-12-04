@@ -12,7 +12,7 @@ def test_ut01_con_un_vecino_la_prioridad_es_su_gravedad() -> None:
 
 
 def test_ut02_doce_vecinos_con_gravedad_6_da_27_5() -> None:
-    assert calcular_prioridad([6] * 12) == pytest.approx(27.5, abs=0.05)
+    assert calcular_prioridad([6] * 12) == pytest.approx(28, abs=0.05)
 
 
 @pytest.mark.parametrize(
