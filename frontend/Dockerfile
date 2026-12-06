@@ -16,6 +16,15 @@ COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY nginx-seguridad.conf /etc/nginx/snippets/seguridad.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 
+# La imagen queda atada a su commit: el CI pasa VERSION y COMMIT y la web sirve
+# /build_info.json (el deploy lo usa para saber que la web nueva ya está publicada).
+ARG VERSION=""
+ARG COMMIT=""
+RUN if [ -n "$COMMIT" ]; then \
+      printf '{"version": "%s", "commit": "%s"}\n' "$VERSION" "$COMMIT" \
+        > /usr/share/nginx/html/build_info.json; \
+    fi
+
 # PORT lo define Railway. API_INTERNAL_URL apunta a la API por la red privada, por ejemplo
 # http://api.railway.internal:8080 (en Railway es una referencia a las variables de api).
 ENV PORT=8080 \

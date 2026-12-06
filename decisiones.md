@@ -43,8 +43,9 @@ Cumple lo que pide la consigna:
                     └─────────────────────────────────────────────────────────────────────────┘
                                    │ los 6 jobs son checks obligatorios para mergear
                                    ▼
- merge a main ──► deploy.yml: CI de nuevo ──► QA: deploy + smoke + pruebas de integración
-                                          ──► aprobación manual ──► Producción: deploy + smoke ──► tag vX.Y.Z
+ merge a main ──► deploy.yml: CI de nuevo (imagenes publica en GHCR, tag = commit)
+                    ──► QA: Railway despliega esa imagen + smoke + pruebas de integración
+                    ──► aprobación manual ──► Producción: la MISMA imagen + smoke ──► tag vX.Y.Z
 ```
 
 | Pide la consigna | Cómo se cumple |
@@ -88,8 +89,9 @@ El profesor habilitó usar GitHub Actions y Railway en lugar de Azure DevOps y A
 
 - Un proyecto con **dos ambientes** (staging y production) con los mismos servicios y todo
   separado: base, bucket, variables y dominios.
-- Corre los Dockerfiles del repo tal cual. PostGIS es la imagen oficial `postgis/postgis`, la
-  misma que usa el CI y el docker-compose local.
+- Despliega imágenes Docker ya construidas: las de `api` y `web` salen del CI y están en
+  GHCR (ADR 0009). PostGIS es la imagen oficial `postgis/postgis`, la misma que usa el CI y el
+  docker-compose local.
 - Red privada entre servicios, buckets S3, healthchecks y un comando previo al deploy (las
   migraciones).
 - La **infraestructura es código** ([`.railway/railway.ts`](.railway/railway.ts), ADR 0006) y el
@@ -111,7 +113,7 @@ El profesor habilitó usar GitHub Actions y Railway en lugar de Azure DevOps y A
 | `unitarias` | pytest y Vitest con cobertura. Publica el informe y la cobertura | falla una prueba, el dominio del backend queda por debajo de **80 %** o el frontend por debajo de **70 %** |
 | `integracion` | pytest contra **PostGIS real** y un **S3 real** (RustFS) levantados como servicios del job | falla una prueba (por ejemplo, una regla que depende de la base) |
 | `e2e` | levanta API, web (build de producción), PostGIS y Mailpit, recorre la app en Chromium con la vista de un celular y revisa la accesibilidad con axe (WCAG 2.1 AA) | falla un recorrido de usuario o aparece una violación grave de accesibilidad |
-| `imagenes` | **build** de las imágenes Docker de `api` y `web`, atadas al commit (tag = SHA, labels OCI `revision`/`source`/`version` y `/health` con el commit). Las arranca y prueba que la web reenvía `/api` a la API y sirve el manifest de la PWA. En `main` las publica en **GHCR** (`ghcr.io/ruibalfrancisco/reclamos-api` y `reclamos-web`); en un PR no publica nada | el Dockerfile no construye, la imagen no informa su commit o los contenedores no se hablan |
+| `imagenes` | **build** de las imágenes Docker de `api` y `web`, atadas al commit (tag = SHA, labels OCI `revision`/`source`/`version`, y la api en `/health` y la web en `/build_info.json` informan el commit). Las arranca y prueba que la web reenvía `/api` a la API y sirve el manifest de la PWA. En `main` las publica en **GHCR** (`ghcr.io/ruibalfrancisco/reclamos-api` y `reclamos-web`): son las que después despliega Railway. En un PR no publica nada | el Dockerfile no construye, la imagen no informa su commit o los contenedores no se hablan |
 | `seguridad` | gitleaks (secretos en todo el historial), pip-audit y npm audit de las dependencias de producción | aparece un secreto o una vulnerabilidad alta en algo que se despliega |
 
 `integracion`, `e2e` e `imagenes` dependen de `lint-y-tipos` y `unitarias`: no se gastan
@@ -123,20 +125,21 @@ depende del código de la app.
 1. **CI otra vez**, sobre el commit exacto que se va a desplegar (el resultado de un PR puede
    cambiar después de mergear con otros).
 2. **QA (staging)**, automático:
-   - aplica la infraestructura (`railway config apply`). Sin `--confirm-destructive`, Railway
-     rechaza cualquier cambio que borre recursos;
+   - aplica la infraestructura (`railway config apply`) apuntando `api` y `web` a las imágenes
+     de GHCR de este commit (`reclamos-api:<sha>` y `reclamos-web:<sha>`). Railway no construye:
+     descarga esa imagen. Sin `--confirm-destructive`, Railway rechaza cualquier cambio que
+     borre recursos;
    - conecta el bucket de fotos a la `api` por referencia. Si el bucket no está desplegado en
      ese ambiente, el deploy se corta acá, antes de publicar nada;
-   - anota la versión (`VERSION`) y el commit en la imagen, y sube `api` y `web` con
-     `railway up --ci`;
    - Railway corre `alembic upgrade head` antes de pasarle tráfico a la versión nueva. Si las
      migraciones fallan, sigue la versión anterior;
-   - espera hasta que `/health` informe el commit nuevo, corre el smoke test y las pruebas de
-     integración en QA, y publica los informes.
-3. **Producción**: espera la aprobación manual. Después hace los mismos pasos de despliegue y
-   corre solo el smoke test, que no escribe datos.
+   - espera hasta que la api (`/health`) y la web (`/build_info.json`) informen el commit
+     nuevo, corre el smoke test y las pruebas de integración en QA, y publica los informes.
+3. **Producción**: espera la aprobación manual. Después despliega **la misma imagen** que pasó
+   por QA (mismo tag, mismo digest) y corre solo el smoke test, que no escribe datos.
 4. **Tag `vX.Y.Z`**: con producción verificada, crea el tag SemVer a partir del archivo
-   `VERSION`. Para publicar una versión nueva se sube `VERSION` en el PR.
+   `VERSION` y le agrega a las imágenes de GHCR el tag `:X.Y.Z`, sin reconstruirlas. Para
+   publicar una versión nueva se sube `VERSION` en el PR.
 
 **Tiempos medidos** (promedio de las últimas corridas): el CI completo tarda unos 2,5 minutos,
 desplegar y probar QA otros 2,5, y producción 2,5 más. Un cambio llega a QA, probado, unos
@@ -184,7 +187,7 @@ Railway, descriptos por el mismo `railway.ts`.
 | Réplicas y región | 1 réplica, US East | 1 réplica, US East | El plan Hobby no admite multirregión. Escalar es cambiar `replicas` en `railway.ts` |
 | Monitoreo | `/health` con versión y commit, logs de Railway | Igual | |
 
-Lo mismo en los dos ambientes: imágenes construidas desde los mismos Dockerfiles, migraciones
+Lo mismo en los dos ambientes: **la misma imagen** de GHCR (construida una vez en el CI), migraciones
 antes de publicar, healthcheck, reinicio automático si el proceso se cae y la red privada entre
 `web` y `api`.
 
@@ -262,6 +265,7 @@ Resumen; el detalle está en cada ADR.
 | [0006](docs/adr/0006-infraestructura-de-railway-como-codigo.md) | Infraestructura como código | Los dos ambientes salen del mismo archivo, revisado por PR |
 | [0007](docs/adr/0007-la-web-hace-de-proxy-de-la-api.md) | La web hace de proxy de la API | Cookie de sesión propia (Safari bloquea las de terceros) y sin CORS |
 | [0008](docs/adr/0008-mapa-con-openstreetmap.md) | Mapa con OpenStreetMap | Google Maps pedía pago por adelantado; MapLibre y OpenFreeMap son gratis y sin key |
+| [0009](docs/adr/0009-railway-despliega-la-imagen-de-ghcr.md) | Build único: Railway despliega la imagen de GHCR | Lo que se prueba en QA es byte a byte lo que llega a producción, atado a su commit |
 
 Otras decisiones de diseño:
 
@@ -322,10 +326,9 @@ El paso a paso completo, con tiempos y métricas del pipeline, está en
   confirmar que el proceso arrancó.
 - **Una réplica por servicio en los dos ambientes:** es el límite del plan usado. La
   configuración para más réplicas ya está en `railway.ts`.
-- **Railway todavía construye su propia imagen:** desde la v1.0.3 el job `imagenes` publica en
-  GHCR cada imagen de `main`, con el commit como tag. Pero QA y producción siguen subiendo el
-  código con `railway up`, y Railway construye una imagen por ambiente desde el mismo commit.
-  El paso siguiente es que Railway despliegue la imagen de GHCR, la misma en los dos ambientes.
+- **El primer push de un paquete nuevo a GHCR falla una vez:** GHCR crea el paquete y le da
+  acceso al repo durante ese mismo push, y rechaza el último paso. Al reintentar el job anda, y
+  ya no vuelve a pasar con ese paquete (pasó con `reclamos-api` y `reclamos-web` en la v1.0.3).
 - **Emails:** sin dominio propio, Resend solo entrega al email de la cuenta de Resend. Alcanza
   para la demo, no para vecinos reales.
 - **Datos de prueba en QA:** cada despliegue deja en QA un reclamo de prueba, ya rechazado, así

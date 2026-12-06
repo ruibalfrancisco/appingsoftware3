@@ -98,6 +98,7 @@ jobs:
     permissions:
       contents: write # para crear el tag de versión
       checks: write # el informe del smoke test
+      packages: write # para etiquetar las imágenes de GHCR con la versión
     env:
       RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
     steps:
@@ -116,9 +117,15 @@ jobs:
           files: e2e/reportes/*.xml
           comment_mode: off
 
+      # El tag de Git y el de las imágenes apuntan al mismo commit: v1.2.3 en el repo y :1.2.3 en
+      # GHCR (sin reconstruir: es la misma imagen que ya pasó por QA y está en producción).
       - name: Etiquetar la versión (SemVer desde el archivo VERSION)
+        env:
+          TOKEN: ${{ github.token }}
+          USUARIO: ${{ github.actor }}
         run: |
-          tag="v$(tr -d '[:space:]' < VERSION)"
+          version="$(tr -d '[:space:]' < VERSION)"
+          tag="v${version}"
           if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null; then
             echo "::notice::El tag ${tag} ya existe. Subí VERSION en un PR para publicar una versión nueva."
             exit 0
@@ -127,4 +134,14 @@ jobs:
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               tag -a "${tag}" -m "Release ${tag} (${GITHUB_SHA::7})" "${GITHUB_SHA}"
           git push origin "${tag}"
-          echo "### Publicado ${tag} en producción" >> "$GITHUB_STEP_SUMMARY"
+          echo "$TOKEN" | docker login ghcr.io -u "$USUARIO" --password-stdin
+          duenio="${GITHUB_REPOSITORY_OWNER,,}"
+          for imagen in reclamos-api reclamos-web; do
+            docker buildx imagetools create --tag "ghcr.io/${duenio}/${imagen}:${version}" \
+              "ghcr.io/${duenio}/${imagen}:${GITHUB_SHA}"
+          done
+          {
+            echo "### Publicado ${tag} en producción"
+            echo
+            echo "Imágenes: \`ghcr.io/${duenio}/reclamos-api:${version}\` y \`reclamos-web:${version}\` (commit \`${GITHUB_SHA::7}\`)"
+          } >> "$GITHUB_STEP_SUMMARY"

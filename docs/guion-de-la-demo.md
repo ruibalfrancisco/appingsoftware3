@@ -39,8 +39,8 @@ gh pr create --fill
 | --- | --- | --- | --- |
 | 1. CI del PR | Los 6 checks y **"Informe · pruebas unitarias"**, con cada prueba y la cobertura | Pestaña *Checks* del PR, o *Summary* de la corrida | ~2,5 min |
 | 2. Merge | *Squash and merge*. Arranca `deploy` solo | *Actions* → deploy | — |
-| 3. Build | Job `imagenes`: construye las imágenes Docker y las prueba | Corrida de deploy → `ci / imagenes` | ~2,5 min (CI) |
-| 4. Deploy a QA | Job **"QA (staging)"**: infraestructura, deploy, espera del commit nuevo en `/health` | Corrida de deploy | ~2,5 min |
+| 3. Build | Job `imagenes`: construye las imágenes Docker **una sola vez**, las prueba y las publica en GHCR con el commit como tag (el resumen del job muestra cada imagen con su digest) | Corrida de deploy → `ci / imagenes`; perfil → *Packages* | ~2,5 min (CI) |
+| 4. Deploy a QA | Job **"QA (staging)"**: infraestructura con la imagen de ese commit (Railway la descarga, no construye), espera del commit nuevo en `/health` y `/build_info.json` | Corrida de deploy; en Railway, *Deployments* del servicio | ~2,5 min |
 | 5. QA refleja el cambio | El cambio en la web de QA y el commit nuevo en `/api/health` | URL de QA | — |
 | 6. Pruebas de integración en QA | **"Informe · QA (smoke + integración)"** (10 pruebas) y el artefacto `informe-qa` (HTML de Playwright) | *Summary* de la corrida | incluido en el paso 4 |
 | 7. Aprobación manual | **Review deployments** → `production` → comentario → **Approve and deploy** | Corrida de deploy (*Waiting*) | — |

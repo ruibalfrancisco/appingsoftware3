@@ -19,7 +19,7 @@ RUN uv sync --frozen --no-dev
 COPY . .
 
 # La imagen queda atada a su commit: el CI pasa VERSION y COMMIT, y /health los informa
-# (app/build_info.py). Sin COMMIT no se toca el archivo: `railway up` sube uno propio.
+# (app/build_info.py). Sin COMMIT (un build local) /health dice 0.0.0-dev y "local".
 ARG VERSION=""
 ARG COMMIT=""
 RUN if [ -n "$COMMIT" ]; then \

@@ -14,7 +14,19 @@ const SOLO_US_EAST = { 'us-east4-eqdc4a': 1 }
 
 const REINICIO = { restartPolicyType: 'ON_FAILURE', restartPolicyMaxRetries: 3 } as const
 
-const DOCKERFILE = { builder: 'DOCKERFILE', dockerfilePath: 'Dockerfile', buildEnvironment: 'V3' } as const
+// api y web no se construyen en Railway: el job `imagenes` del CI construye cada imagen una sola
+// vez y la publica en GHCR con el commit como tag. El pipeline elige cuál desplegar con
+// IMAGEN_API e IMAGEN_WEB, así QA y producción corren exactamente la misma imagen.
+function imagenDelPipeline(variable: 'IMAGEN_API' | 'IMAGEN_WEB') {
+  const imagen = process.env[variable]
+  if (!imagen) {
+    throw new Error(
+      `Falta ${variable} (ghcr.io/<dueño>/reclamos-...:<commit>). La define el pipeline; ` +
+        'para un plan local, ver .railway/README.md',
+    )
+  }
+  return image(imagen)
+}
 
 export default defineRailway(() => {
   const postgisVolume = volume('postgis-volume', {
@@ -39,9 +51,8 @@ export default defineRailway(() => {
   // (${{fotos.ENDPOINT}}, ${{fotos.BUCKET}}...), cargadas como variables en Railway.
   const fotos = bucket('fotos', { region: 'iad' })
 
-  // El código lo sube deploy.yml con `railway up backend --path-as-root`.
   const api = service('api', {
-    build: DOCKERFILE,
+    source: imagenDelPipeline('IMAGEN_API'),
     deploy: {
       // Migraciones antes de publicar la versión nueva; si fallan, sigue la anterior.
       preDeployCommand: ['alembic upgrade head'],
@@ -52,9 +63,8 @@ export default defineRailway(() => {
     replicas: SOLO_US_EAST,
   })
 
-  // El código lo sube deploy.yml con `railway up frontend --path-as-root`.
   const web = service('web', {
-    build: DOCKERFILE,
+    source: imagenDelPipeline('IMAGEN_WEB'),
     deploy: { healthcheckPath: '/', healthcheckTimeout: 60, ...REINICIO },
     replicas: SOLO_US_EAST,
   })
