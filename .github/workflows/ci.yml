@@ -351,27 +351,62 @@ jobs:
             ${{ runner.temp }}/api.log
             ${{ runner.temp }}/web.log
 
+  # El build: se construyen las imágenes una sola vez, atadas al commit (tag = SHA, labels OCI y
+  # /health con el commit). En main, además, se publican en GHCR.
   imagenes:
     name: imagenes
     needs: [lint-y-tipos, unitarias]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # publicar en GHCR (solo en main)
     steps:
       - uses: actions/checkout@v7
+      - name: Nombres de las imágenes (tag = commit)
+        env:
+          DUENIO: ${{ github.repository_owner }}
+        run: |
+          registro="ghcr.io/${DUENIO,,}" # GHCR exige minúsculas
+          {
+            echo "IMAGEN_API=${registro}/reclamos-api:${GITHUB_SHA}"
+            echo "IMAGEN_WEB=${registro}/reclamos-web:${GITHUB_SHA}"
+            echo "VERSION_APP=$(tr -d '[:space:]' < VERSION)"
+            echo "FUENTE=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          } >> "$GITHUB_ENV"
       - name: Construir la imagen de la api
-        run: docker build -t reclamos-api:ci backend
+        run: |
+          docker build backend -t "$IMAGEN_API" \
+            --build-arg VERSION="$VERSION_APP" --build-arg COMMIT="$GITHUB_SHA" \
+            --label org.opencontainers.image.source="$FUENTE" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --label org.opencontainers.image.version="$VERSION_APP" \
+            --label org.opencontainers.image.description="API de Reclamos Villa Allende (FastAPI)"
       - name: Construir la imagen de la web
-        run: docker build -t reclamos-web:ci frontend
+        run: |
+          docker build frontend -t "$IMAGEN_WEB" \
+            --label org.opencontainers.image.source="$FUENTE" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --label org.opencontainers.image.version="$VERSION_APP" \
+            --label org.opencontainers.image.description="Web de Reclamos Villa Allende (React + nginx)"
       # Misma topología que en Railway: la web reenvía /api a la api por una red privada.
       - name: Probar los contenedores y el proxy /api
         run: |
+          # Cada imagen dice de qué commit salió.
+          for imagen in "$IMAGEN_API" "$IMAGEN_WEB"; do
+            revision=$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$imagen")
+            test "$revision" = "$GITHUB_SHA"
+          done
           docker network create privada
-          docker run -d --name api --network privada -e PORT=8000 reclamos-api:ci
+          docker run -d --name api --network privada -e PORT=8000 "$IMAGEN_API"
           docker run -d --name web --network privada -e PORT=8080 \
-            -e API_INTERNAL_URL=http://api:8000 -p 8080:8080 reclamos-web:ci
+            -e API_INTERNAL_URL=http://api:8000 -p 8080:8080 "$IMAGEN_WEB"
           for i in $(seq 1 30); do
-            if curl -fsS http://localhost:8080/api/health; then
-              echo
+            if curl -fsS -o health.json http://localhost:8080/api/health; then
+              cat health.json; echo
+              # La api informa la versión y el commit con los que se construyó la imagen.
+              jq -e --arg c "$GITHUB_SHA" --arg v "$VERSION_APP" \
+                '.commit == $c and .version == $v' health.json
               curl -fsS -D - -o /dev/null http://localhost:8080/ | tee headers.txt
               grep -qi '^x-content-type-options: nosniff' headers.txt
               grep -qi '^x-frame-options: deny' headers.txt
@@ -389,6 +424,27 @@ jobs:
           done
           docker logs api; docker logs web
           exit 1
+      # Solo lo que ya está en main (llamado desde deploy.yml). En un PR se construye y se prueba,
+      # pero no se publica: ese código todavía no está aprobado.
+      - name: Publicar las imágenes en GHCR
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ github.token }}
+          USUARIO: ${{ github.actor }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$USUARIO" --password-stdin
+          docker push "$IMAGEN_API"
+          docker push "$IMAGEN_WEB"
+          {
+            echo "### Imágenes publicadas en GHCR"
+            echo
+            echo "| Imagen (tag = commit) | Digest |"
+            echo "|---|---|"
+            for imagen in "$IMAGEN_API" "$IMAGEN_WEB"; do
+              digest=$(docker inspect -f '{{ index .RepoDigests 0 }}' "$imagen")
+              echo "| \`${imagen}\` | \`${digest#*@}\` |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
   seguridad:
     name: seguridad

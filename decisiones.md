@@ -111,7 +111,7 @@ El profesor habilitó usar GitHub Actions y Railway en lugar de Azure DevOps y A
 | `unitarias` | pytest y Vitest con cobertura. Publica el informe y la cobertura | falla una prueba, el dominio del backend queda por debajo de **80 %** o el frontend por debajo de **70 %** |
 | `integracion` | pytest contra **PostGIS real** y un **S3 real** (RustFS) levantados como servicios del job | falla una prueba (por ejemplo, una regla que depende de la base) |
 | `e2e` | levanta API, web (build de producción), PostGIS y Mailpit, recorre la app en Chromium con la vista de un celular y revisa la accesibilidad con axe (WCAG 2.1 AA) | falla un recorrido de usuario o aparece una violación grave de accesibilidad |
-| `imagenes` | **build** de las imágenes Docker de `api` y `web`, las arranca y prueba que la web reenvía `/api` a la API y sirve el manifest de la PWA | el Dockerfile no construye o los contenedores no se hablan |
+| `imagenes` | **build** de las imágenes Docker de `api` y `web`, atadas al commit (tag = SHA, labels OCI `revision`/`source`/`version` y `/health` con el commit). Las arranca y prueba que la web reenvía `/api` a la API y sirve el manifest de la PWA. En `main` las publica en **GHCR** (`ghcr.io/ruibalfrancisco/reclamos-api` y `reclamos-web`); en un PR no publica nada | el Dockerfile no construye, la imagen no informa su commit o los contenedores no se hablan |
 | `seguridad` | gitleaks (secretos en todo el historial), pip-audit y npm audit de las dependencias de producción | aparece un secreto o una vulnerabilidad alta en algo que se despliega |
 
 `integracion`, `e2e` e `imagenes` dependen de `lint-y-tipos` y `unitarias`: no se gastan
@@ -322,10 +322,10 @@ El paso a paso completo, con tiempos y métricas del pipeline, está en
   confirmar que el proceso arrancó.
 - **Una réplica por servicio en los dos ambientes:** es el límite del plan usado. La
   configuración para más réplicas ya está en `railway.ts`.
-- **Sin registry externo de imágenes:** Railway construye y guarda cada imagen a partir del
-  Dockerfile, y cada deployment queda inmutable y se puede volver a publicar. El CI construye y
-  prueba las mismas imágenes en el job `imagenes`. Publicarlas además en GHCR con tag por
-  versión es una mejora posible.
+- **Railway todavía construye su propia imagen:** desde la v1.0.3 el job `imagenes` publica en
+  GHCR cada imagen de `main`, con el commit como tag. Pero QA y producción siguen subiendo el
+  código con `railway up`, y Railway construye una imagen por ambiente desde el mismo commit.
+  El paso siguiente es que Railway despliegue la imagen de GHCR, la misma en los dos ambientes.
 - **Emails:** sin dominio propio, Resend solo entrega al email de la cuenta de Resend. Alcanza
   para la demo, no para vecinos reales.
 - **Datos de prueba en QA:** cada despliegue deja en QA un reclamo de prueba, ya rechazado, así

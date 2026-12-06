@@ -18,6 +18,14 @@ RUN uv sync --frozen --no-dev
 
 COPY . .
 
+# La imagen queda atada a su commit: el CI pasa VERSION y COMMIT, y /health los informa
+# (app/build_info.py). Sin COMMIT no se toca el archivo: `railway up` sube uno propio.
+ARG VERSION=""
+ARG COMMIT=""
+RUN if [ -n "$COMMIT" ]; then \
+      printf '{"version": "%s", "commit": "%s"}\n' "$VERSION" "$COMMIT" > build_info.json; \
+    fi
+
 # Sin privilegios de root en el contenedor.
 RUN useradd --create-home --uid 10001 api && chown -R api /app
 USER api
