@@ -19,6 +19,19 @@ railway config apply --environment staging        # aplica después de confirmar
 > **Cuidado:** al aplicar, Railway borra todo recurso del proyecto que no esté declarado en
 > `railway.ts`. Nunca quites `PostGIS` ni `postgis-volume`.
 
+`api` y `web` no se construyen en Railway: despliegan la imagen que el CI publicó en GHCR
+(ADR 0009). El pipeline la elige con `IMAGEN_API` e `IMAGEN_WEB`. Para un `plan` local,
+definilas con el commit que está desplegado (lo dice `/api/health`); si no, el plan se corta:
+
+```powershell
+$sha = "<commit completo>"
+$env:IMAGEN_API = "ghcr.io/ruibalfrancisco/reclamos-api:$sha"
+$env:IMAGEN_WEB = "ghcr.io/ruibalfrancisco/reclamos-web:$sha"
+```
+
+No apliques a mano: un `apply` cambia la imagen que corre en ese ambiente. Eso lo hace el
+pipeline.
+
 **En Windows** el SDK busca el ejecutable `railway.exe` en la variable `_`. Si `plan` dice que
 necesita una versión más nueva del CLI, en PowerShell corré antes:
 

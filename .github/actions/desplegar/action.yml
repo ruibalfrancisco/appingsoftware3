@@ -1,7 +1,7 @@
 # Pasos comunes para desplegar en un ambiente de Railway y verificarlo.
 # El job que la usa define RAILWAY_TOKEN (token de proyecto del ambiente) en su env.
 name: desplegar
-description: Sube api y web a Railway, espera la versión nueva y corre el smoke test.
+description: Despliega en Railway las imágenes de GHCR de este commit, espera la versión nueva y corre el smoke test.
 
 inputs:
   ambiente:
@@ -35,10 +35,17 @@ runs:
         railway --version
 
     # La infraestructura (.railway/railway.ts) llega a cada ambiente por el mismo camino que el
-    # código. Sin --confirm-destructive, Railway rechaza cualquier cambio que borre recursos.
-    - name: Aplicar infraestructura (railway config apply)
+    # código, y elige la imagen: la que el job `imagenes` publicó en GHCR para este commit.
+    # Railway no construye nada: descarga esa imagen. Sin --confirm-destructive, Railway rechaza
+    # cualquier cambio que borre recursos.
+    - name: Aplicar infraestructura con las imágenes de este commit
       shell: bash
       run: |
+        duenio="${GITHUB_REPOSITORY_OWNER,,}"
+        export IMAGEN_API="ghcr.io/${duenio}/reclamos-api:${GITHUB_SHA}"
+        export IMAGEN_WEB="ghcr.io/${duenio}/reclamos-web:${GITHUB_SHA}"
+        echo "Imágenes: ${IMAGEN_API} y ${IMAGEN_WEB}"
+        echo "DESPLIEGUE_DESDE=$(date -u +%s)" >> "$GITHUB_ENV"
         npm ci --prefix .railway --no-audit --no-fund
         railway config apply --environment "${{ inputs.ambiente }}" --yes
 
@@ -47,43 +54,47 @@ runs:
       shell: bash
       run: bash .github/scripts/conectar-bucket.sh "${{ inputs.ambiente }}"
 
-    - name: Anotar versión y commit para /health
+    # Cambiar la imagen hace que Railway despliegue solo. Si no hubo cambio (por ejemplo, al
+    # reintentar el mismo commit), se pide un deployment de la imagen configurada.
+    - name: Desplegar las imágenes
       shell: bash
       run: |
-        version="$(tr -d '[:space:]' < VERSION)"
-        printf '{"version": "%s", "commit": "%s"}\n' "$version" "$GITHUB_SHA" > backend/build_info.json
-        cat backend/build_info.json
+        for servicio in api web; do
+          nuevo=""
+          for intento in $(seq 1 6); do
+            creado="$(railway deployment list --project "${{ inputs.proyecto }}" \
+              --environment "${{ inputs.ambiente }}" --service "$servicio" --limit 1 --json \
+              | jq -r '.[0].createdAt // empty')"
+            if [ -n "$creado" ] && [ "$(date -u -d "$creado" +%s)" -ge "$DESPLIEGUE_DESDE" ]; then
+              nuevo="si"; break
+            fi
+            sleep 5
+          done
+          if [ -n "$nuevo" ]; then
+            echo "${servicio}: Railway ya está desplegando la imagen de ${GITHUB_SHA::7}"
+          else
+            echo "${servicio}: sin deployment nuevo; se despliega la imagen configurada"
+            railway redeploy --project "${{ inputs.proyecto }}" --environment "${{ inputs.ambiente }}" \
+              --service "$servicio" --from-source --yes
+          fi
+        done
 
-    # --ci espera el build y falla si falla: sin él, el job daría verde aunque Railway no desplegara.
-    # timeout: si el deployment falla por configuración, el CLI puede quedarse esperando.
-    - name: Desplegar api
-      shell: bash
-      run: >
-        timeout 15m railway up backend --path-as-root --ci
-        --project "${{ inputs.proyecto }}" --environment "${{ inputs.ambiente }}" --service api
-        --message "${GITHUB_SHA::7} · run ${GITHUB_RUN_ID}"
-
-    - name: Desplegar web
-      shell: bash
-      run: >
-        timeout 15m railway up frontend --path-as-root --ci
-        --project "${{ inputs.proyecto }}" --environment "${{ inputs.ambiente }}" --service web
-        --message "${GITHUB_SHA::7} · run ${GITHUB_RUN_ID}"
-
-    # El build terminó, pero Railway todavía corre las migraciones y el healthcheck antes de
-    # pasar el tráfico a la versión nueva. Se espera hasta que /health informe este commit.
+    # Railway descarga la imagen, corre las migraciones y el healthcheck antes de pasarle el
+    # tráfico. Se espera hasta que la api (/health) y la web (/build_info.json) informen este commit.
     - name: Esperar a que la versión nueva esté publicada
       shell: bash
       env:
         API_URL: ${{ inputs.api-url }}
+        WEB_URL: ${{ inputs.web-url }}
       run: |
         for intento in $(seq 1 60); do
-          commit="$(curl -fsS "${API_URL%/}/health" | jq -r .commit || true)"
-          if [ "$commit" = "$GITHUB_SHA" ]; then
+          api="$(curl -fsS "${API_URL%/}/health" | jq -r .commit 2>/dev/null || true)"
+          web="$(curl -fsS "${WEB_URL%/}/build_info.json" | jq -r .commit 2>/dev/null || true)"
+          if [ "$api" = "$GITHUB_SHA" ] && [ "$web" = "$GITHUB_SHA" ]; then
             echo "Publicado ${GITHUB_SHA::7} después de ${intento} intentos"
             exit 0
           fi
-          echo "Intento ${intento}: /health informa '${commit:-sin respuesta}'"
+          echo "Intento ${intento}: api '${api:-sin respuesta}' · web '${web:-sin respuesta}'"
           sleep 10
         done
         echo "::error::La versión nueva no se publicó en 10 minutos. Revisá el deployment y las migraciones en Railway."
