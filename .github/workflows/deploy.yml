@@ -59,7 +59,7 @@ jobs:
         with:
           imagen-api: ${{ needs.ci.outputs.imagen-api }}
           imagen-web: ${{ needs.ci.outputs.imagen-web }}
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
