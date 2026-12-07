@@ -43,7 +43,9 @@ Cumple lo que pide la consigna:
                     └─────────────────────────────────────────────────────────────────────────┘
                                    │ los 6 jobs son checks obligatorios para mergear
                                    ▼
- merge a main ──► deploy.yml: CI de nuevo (imagenes publica en GHCR, tag = commit)
+ merge a main ──► deploy.yml: lint-y-tipos + unitarias + seguridad otra vez
+                    ──► imagenes: build UNA vez, publica en GHCR (tag = commit)
+                    ──► integracion (imagen) · e2e (imagen): las pruebas corren contra esa imagen
                     ──► QA: Railway despliega esa imagen + smoke + pruebas de integración
                     ──► aprobación manual ──► Producción: la MISMA imagen + smoke ──► tag vX.Y.Z
 ```
@@ -52,8 +54,8 @@ Cumple lo que pide la consigna:
 | --- | --- |
 | Cada PR aprobado a la rama principal construye la aplicación | La rama `main` (el "master" de este repo) está protegida: solo se entra por PR, con la rama al día y los 6 checks en verde. Al mergear, `deploy.yml` corre solo: repite el CI sobre el commit exacto que se va a desplegar y construye las imágenes. |
 | Correr las pruebas unitarias y mostrar los resultados | Job `unitarias`: pytest (backend) y Vitest (frontend). Publica el check **"Informe · pruebas unitarias"** con cada prueba, una tabla de cobertura en el resumen de la corrida y el informe HTML de cobertura como artefacto. |
-| Superadas las unitarias, deploy automático a QA | Los jobs `integracion`, `e2e` e `imagenes` esperan a `lint-y-tipos` y `unitarias` (`needs`). El job **"QA (staging)"** de `deploy.yml` depende de todo el CI y despliega solo, sin intervención. |
-| Ejecutar pruebas de integración en QA, con informe | Con la versión nueva ya publicada en QA corren el smoke test y las **pruebas de integración en QA (QA-01 a QA-05)** contra la web, la API, la base y el bucket de ese ambiente. Se publica **"Informe · QA (smoke + integración)"** y el HTML de Playwright como artefacto. Antes, en el CI, ya corrieron las pruebas de integración contra PostGIS real y los E2E en el navegador, cada una con su informe. |
+| Superadas las unitarias, deploy automático a QA | Los jobs `integracion`, `e2e` e `imagenes` esperan a `lint-y-tipos` y `unitarias` (`needs`). En `deploy.yml`, superadas las unitarias se construye la imagen, se prueba (integración, smoke y e2e sobre ella) y el job **"QA (staging)"** la despliega solo, sin intervención. |
+| Ejecutar pruebas de integración en QA, con informe | Dos niveles. **Sobre la imagen**, antes de QA: las pruebas de integración completas por HTTP contra la api de la imagen, y el smoke y los e2e en el navegador contra la web de la imagen, con PostGIS, un S3 y Mailpit reales ("Informe · integración sobre la imagen" e "Informe · smoke y e2e sobre la imagen"). **En QA**, con la versión ya publicada: el smoke y las pruebas de integración del ambiente (QA-01 a QA-05) contra la web, la API, la base y el bucket de Railway ("Informe · QA (smoke + integración)"). |
 | Aprobación manual para pasar a producción | El job **"Producción"** usa el ambiente `production` de GitHub, que tiene un revisor obligatorio. GitHub frena la corrida hasta que alguien aprueba con "Review deployments". Solo la rama `main` puede desplegar ahí. |
 | Si falla una unitaria, se aborta el build y lo que sigue | El job `unitarias` falla, `integracion`, `e2e` e `imagenes` quedan **skipped**, el PR no se puede mergear y, por lo tanto, no se despliega nada. En `main` pasaría lo mismo: QA depende del CI completo. |
 | Presentar los casos de prueba | [`docs/casos-de-prueba.md`](docs/casos-de-prueba.md) y la lista completa en cada informe de la corrida. |
@@ -120,11 +122,29 @@ El profesor habilitó usar GitHub Actions y Railway en lugar de Azure DevOps y A
 minutos ni se construye nada si lo básico falla. `seguridad` corre en paralelo porque no
 depende del código de la app.
 
+Cuando `deploy.yml` llama a este CI (`desde-deploy: true`), `integracion` y `e2e` no corren
+contra el código: esas mismas pruebas corren después contra la imagen (4.2).
+
 ### 4.2 CD (`deploy.yml`): en cada push a `main`
 
 1. **CI otra vez**, sobre el commit exacto que se va a desplegar (el resultado de un PR puede
-   cambiar después de mergear con otros).
-2. **QA (staging)**, automático:
+   cambiar después de mergear con otros): lint, unitarias y seguridad. Superadas, el job
+   `imagenes` construye la api y la web **una sola vez** y las publica en GHCR con el commit
+   como tag.
+2. **Pruebas sobre la imagen**, antes de QA
+   ([ADR 0010](docs/adr/0010-pruebas-sobre-la-imagen-antes-de-qa.md)). Dos jobs en paralelo
+   bajan de GHCR esas imágenes y las levantan con PostGIS, RustFS (S3) y Mailpit al lado
+   (`infra/levantar-imagen.sh`). La imagen corre sus propias migraciones, como en Railway:
+   - **`integracion (imagen)`**: las pruebas de integración del PR, ahora por HTTP contra la
+     api del contenedor. Los emails se leen de Mailpit y las fotos del bucket. De 77 corren 70:
+     las 7 marcadas `solo_codigo` miran el código por dentro (migraciones paso a paso, el
+     script de alta de personal, Nominatim simulado) y ya corrieron en el PR;
+   - **`e2e (imagen)`**: el smoke y los 11 recorridos E2E en Chromium contra la web de la
+     imagen, que reenvía `/api` a la api de la imagen.
+
+   El resumen de la corrida anota el digest de cada imagen probada: es el mismo que corre
+   después en QA y producción. Si algo falla, QA no se despliega.
+3. **QA (staging)**, automático:
    - aplica la infraestructura (`railway config apply`) apuntando `api` y `web` a las imágenes
      de GHCR de este commit (`reclamos-api:<sha>` y `reclamos-web:<sha>`). Railway no construye:
      descarga esa imagen. Sin `--confirm-destructive`, Railway rechaza cualquier cambio que
@@ -135,15 +155,15 @@ depende del código de la app.
      migraciones fallan, sigue la versión anterior;
    - espera hasta que la api (`/health`) y la web (`/build_info.json`) informen el commit
      nuevo, corre el smoke test y las pruebas de integración en QA, y publica los informes.
-3. **Producción**: espera la aprobación manual. Después despliega **la misma imagen** que pasó
+4. **Producción**: espera la aprobación manual. Después despliega **la misma imagen** que pasó
    por QA (mismo tag, mismo digest) y corre solo el smoke test, que no escribe datos.
-4. **Tag `vX.Y.Z`**: con producción verificada, crea el tag SemVer a partir del archivo
+5. **Tag `vX.Y.Z`**: con producción verificada, crea el tag SemVer a partir del archivo
    `VERSION` y le agrega a las imágenes de GHCR el tag `:X.Y.Z`, sin reconstruirlas. Para
    publicar una versión nueva se sube `VERSION` en el PR.
 
-**Tiempos medidos** (promedio de las últimas corridas): el CI completo tarda unos 2,5 minutos,
-desplegar y probar QA otros 2,5, y producción 2,5 más. Un cambio llega a QA, probado, unos
-**5 minutos después del merge**.
+**Tiempos medidos** (promedio de las corridas de la v1.1.0): el CI completo tarda unos 2,5
+minutos, desplegar y probar QA otros 2,5, y producción 2,5 más. Desde la v1.2.0 se suman las
+pruebas sobre la imagen, que corren en paralelo y agregan unos minutos antes de QA.
 
 **Otras decisiones del CD**
 
@@ -181,7 +201,7 @@ Railway, descriptos por el mismo `railway.ts`.
 | --- | --- | --- | --- |
 | Cuándo se despliega | Automático en cada merge a `main` | Después de la aprobación manual | QA es la última verificación; producción la decide una persona |
 | Base y bucket | Propios, con datos de prueba | Propios, con datos reales | Las pruebas de QA nunca tocan datos reales |
-| Pruebas después del deploy | Smoke + integración (QA-01 a 05) | Solo smoke (no escribe datos) | Se prueba a fondo antes de producción, sin ensuciar producción |
+| Pruebas después del deploy | Smoke + integración (QA-01 a 05) | Solo smoke (no escribe datos) | La imagen ya pasó integración, smoke y e2e antes de QA. QA prueba el ambiente real y producción no se ensucia |
 | Cuenta de prueba | DNI 20999777, solo existe en QA | No existe | Las pruebas de QA no dependen de una persona |
 | Secretos | `JWT_SECRET` y token de Railway propios | Distintos | Una sesión de QA no sirve en producción |
 | Réplicas y región | 1 réplica, US East | 1 réplica, US East | El plan Hobby no admite multirregión. Escalar es cambiar `replicas` en `railway.ts` |
@@ -201,14 +221,15 @@ punta arriba. Cada prueba lleva, cuando corresponde, el ID del documento de requ
 
 | Nivel | Herramienta | Cantidad | Dónde corre | Qué cubre |
 | --- | --- | ---: | --- | --- |
-| Unitarias backend | pytest | 160 | CI | Reglas de negocio puras (prioridad, estados, geocerca, límites, contraseñas, fotos), sin base |
+| Unitarias backend | pytest | 162 | CI | Reglas de negocio puras (prioridad, estados, geocerca, límites, contraseñas, fotos), sin base |
 | Unitarias frontend | Vitest + Testing Library (jsdom) | 106 | CI | Validaciones, componentes y pantallas con la API simulada |
-| Integración backend | pytest + TestClient | 77 | CI | Cada endpoint contra PostGIS y S3 reales: SQL, transacciones, roles, migraciones |
-| E2E | Playwright (Chromium, vista de celular) + axe | 11 | CI | Recorridos completos de usuario en el navegador, con los emails atrapados en Mailpit, y accesibilidad de las pantallas principales |
-| Smoke | Playwright | 5 | QA y producción | Que la versión desplegada responde, llega a la base y al bucket de fotos, y que la web llega a la API |
+| Integración backend | pytest + TestClient | 77 | CI del PR | Cada endpoint contra PostGIS real: SQL, transacciones, roles, migraciones |
+| Integración sobre la imagen | pytest + HTTP | 70 de las 77 | Antes de QA | Las mismas, contra la api del contenedor, con el bucket (RustFS) y los emails (Mailpit) reales |
+| E2E | Playwright (Chromium, vista de celular) + axe | 11 | CI del PR y sobre la imagen | Recorridos completos de usuario en el navegador, con los emails atrapados en Mailpit, y accesibilidad de las pantallas principales |
+| Smoke | Playwright | 5 | Sobre la imagen, QA y producción | Que la versión responde, llega a la base y al bucket de fotos, y que la web llega a la API |
 | Integración en QA | Playwright | 5 | QA | El ambiente real: base, bucket, web, API y roles (sección 2) |
 
-Cantidades al 1/12/2026 (v1.0.0); la lista exacta sale en el informe de cada corrida.
+Cantidades al 7/12/2026 (v1.2.0); la lista exacta sale en el informe de cada corrida.
 
 **Umbrales de cobertura:** 80 % en el dominio del backend (hoy 100 %) y 70 % en el frontend
 (hoy ~94 % de líneas). Por debajo, el job falla. La cobertura total del backend se mide aparte
@@ -219,11 +240,11 @@ en las unitarias y en las de integración, porque las rutas se prueban contra la
 | Dependencia | Unitarias | Integración y E2E | Por qué |
 | --- | --- | --- | --- |
 | Base de datos | No se usa: el dominio es código puro | **Real** (PostGIS en un contenedor) | Las distancias, la geocerca y los `SELECT ... FOR UPDATE` dependen de PostGIS y de PostgreSQL. Un SQLite o un mock no prueba lo que importa. |
-| Almacenamiento de fotos (S3) | Implementación en memoria (`AlmacenEnMemoria`) | En memoria, más una prueba contra S3 real (RustFS) | Se reemplaza por inyección de dependencias de FastAPI, sin tocar el código de producción |
-| Email (SMTP / Resend) | Clase falsa de SMTP y `urlopen` reemplazado con `monkeypatch` | En memoria (integración) y **Mailpit** (E2E) | Las pruebas nunca mandan emails reales. En E2E el email se lee de Mailpit como lo leería el vecino. |
+| Almacenamiento de fotos (S3) | Implementación en memoria (`AlmacenEnMemoria`) | En el PR, en memoria más una prueba contra S3 real (RustFS). **Sobre la imagen, RustFS real** | Se reemplaza por inyección de dependencias de FastAPI, sin tocar el código de producción. La imagen usa el S3 de verdad |
+| Email (SMTP / Resend) | Clase falsa de SMTP y `urlopen` reemplazado con `monkeypatch` | En memoria (integración del PR) y **Mailpit** (E2E y todo lo de la imagen) | Las pruebas nunca mandan emails reales. Mailpit recibe por SMTP lo que manda la api y el email se lee como lo leería el vecino. |
 | Direcciones (Nominatim) | Respuesta simulada | Desactivado (`GEOCODIFICAR=false`) | No depender de un servicio externo con límite de uso |
 | API, desde el frontend | `fetch` reemplazado (`simularApi`) | Real | El componente se prueba con el contrato de la API, sin levantar el backend |
-| Mapa (WebGL) | Mapa simulado (`VITE_MAPA=simulado`) | Simulado en CI, **real en QA** | jsdom y el CI no tienen WebGL ni red; QA usa el mapa de verdad |
+| Mapa (WebGL) | Mapa simulado (`VITE_MAPA=simulado`) | Simulado en CI y sobre la imagen (`MAPA=simulado` al arrancar el contenedor), **real en QA** | jsdom y el CI no tienen WebGL ni red; QA usa el mapa de verdad. Es la misma imagen: el modo del mapa se elige al arrancar, no al construir |
 
 **Política de pruebas inestables:** en CI, Playwright reintenta una vez y guarda la traza del
 reintento. Si una prueba sigue fallando, se arregla o se pone en cuarentena con un issue, nunca
@@ -266,6 +287,7 @@ Resumen; el detalle está en cada ADR.
 | [0007](docs/adr/0007-la-web-hace-de-proxy-de-la-api.md) | La web hace de proxy de la API | Cookie de sesión propia (Safari bloquea las de terceros) y sin CORS |
 | [0008](docs/adr/0008-mapa-con-openstreetmap.md) | Mapa con OpenStreetMap | Google Maps pedía pago por adelantado; MapLibre y OpenFreeMap son gratis y sin key |
 | [0009](docs/adr/0009-railway-despliega-la-imagen-de-ghcr.md) | Build único: Railway despliega la imagen de GHCR | Lo que se prueba en QA es byte a byte lo que llega a producción, atado a su commit |
+| [0010](docs/adr/0010-pruebas-sobre-la-imagen-antes-de-qa.md) | Integración, smoke y e2e sobre la imagen antes de QA | Se prueba el artefacto que se despliega, no solo el código; la misma imagen sigue a QA y producción |
 
 Otras decisiones de diseño:
 
@@ -295,7 +317,8 @@ El paso a paso completo, con tiempos y métricas del pipeline, está en
 
 1. Crear una rama, hacer el cambio, push y abrir el PR.
 2. En el PR corre `ci.yml`. Mirar los checks y el informe "Informe · pruebas unitarias".
-3. Mergear (squash). En *Actions* arranca `deploy`: CI → **QA (staging)**.
+3. Mergear (squash). En *Actions* arranca `deploy`: CI → imagen → **pruebas sobre la imagen**
+   (`integracion (imagen)` y `e2e (imagen)`) → **QA (staging)**.
 4. Cuando QA termina: abrir la URL de QA y ver el cambio. `/api/health` muestra el commit
    nuevo. En el *Summary* de la corrida están "Informe · QA (smoke + integración)" y el
    artefacto `informe-qa`.
@@ -324,6 +347,9 @@ El paso a paso completo, con tiempos y métricas del pipeline, está en
   una consulta de solo lectura a la base; y el paso que conecta el bucket corta el deploy si
   falta. Lección: el smoke tiene que tocar cada dependencia externa de la aplicación, no solo
   confirmar que el proceso arrancó.
+- **7 pruebas de integración no corren contra la imagen:** miran el código por dentro
+  (migraciones paso a paso, el script de alta de personal, Nominatim simulado) y llevan la
+  marca `solo_codigo`. Corren en el CI de cada PR contra ese mismo código.
 - **Una réplica por servicio en los dos ambientes:** es el límite del plan usado. La
   configuración para más réplicas ya está en `railway.ts`.
 - **El primer push de un paquete nuevo a GHCR falla una vez:** GHCR crea el paquete y le da

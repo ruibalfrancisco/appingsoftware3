@@ -31,22 +31,33 @@ class AlmacenDeFotos(Protocol):
         ...
 
 
+def _cliente_s3(settings: Settings, endpoint_url: str) -> "S3Client":
+    return boto3.client(
+        "s3",
+        endpoint_url=endpoint_url or None,
+        aws_access_key_id=settings.aws_access_key_id or None,
+        aws_secret_access_key=settings.aws_secret_access_key or None,
+        region_name=settings.aws_default_region,
+        config=Config(
+            signature_version="s3v4",
+            s3={"addressing_style": settings.aws_s3_addressing_style},
+            connect_timeout=5,
+            read_timeout=30,
+            retries={"max_attempts": 3},
+        ),
+    )
+
+
 class AlmacenS3:
     def __init__(self, settings: Settings) -> None:
         self.bucket = settings.aws_s3_bucket_name
-        self.cliente: S3Client = boto3.client(
-            "s3",
-            endpoint_url=settings.aws_endpoint_url or None,
-            aws_access_key_id=settings.aws_access_key_id or None,
-            aws_secret_access_key=settings.aws_secret_access_key or None,
-            region_name=settings.aws_default_region,
-            config=Config(
-                signature_version="s3v4",
-                s3={"addressing_style": settings.aws_s3_addressing_style},
-                connect_timeout=5,
-                read_timeout=30,
-                retries={"max_attempts": 3},
-            ),
+        self.cliente = _cliente_s3(settings, settings.aws_endpoint_url)
+        # La firma de la URL incluye el host: se firma con la dirección que va a usar el
+        # navegador. Firmar no consulta al bucket, así que este cliente no necesita llegar.
+        self.firmador = (
+            _cliente_s3(settings, settings.fotos_url_publica)
+            if settings.fotos_url_publica
+            else self.cliente
         )
 
     def guardar(self, clave: str, contenido: bytes, tipo_mime: str) -> None:
@@ -55,7 +66,7 @@ class AlmacenS3:
         )
 
     def url_firmada(self, clave: str) -> str:
-        return self.cliente.generate_presigned_url(
+        return self.firmador.generate_presigned_url(
             "get_object",
             Params={"Bucket": self.bucket, "Key": clave},
             ExpiresIn=VIGENCIA_URL_SEGUNDOS,

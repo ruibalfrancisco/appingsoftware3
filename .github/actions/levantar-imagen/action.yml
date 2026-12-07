@@ -1,0 +1,47 @@
+name: Levantar la imagen de este commit
+description: >-
+  Baja de GHCR las imágenes de la api y la web de este commit (las mismas que después despliega
+  Railway) y las levanta con PostGIS, RustFS y Mailpit al lado, con infra/levantar-imagen.sh.
+  Deja la web en localhost:8080, la api en :8000, Mailpit en :8025 y el bucket en :9000.
+
+inputs:
+  con-operadora:
+    description: Crear la operadora del back office (OPERADOR_DNI y OPERADOR_CLAVE), para los e2e
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Imágenes de este commit en GHCR
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        USUARIO: ${{ github.actor }}
+      run: |
+        duenio="${GITHUB_REPOSITORY_OWNER,,}" # GHCR exige minúsculas
+        {
+          echo "IMAGEN_API=ghcr.io/${duenio}/reclamos-api:${GITHUB_SHA}"
+          echo "IMAGEN_WEB=ghcr.io/${duenio}/reclamos-web:${GITHUB_SHA}"
+        } >> "$GITHUB_ENV"
+        echo "$TOKEN" | docker login ghcr.io -u "$USUARIO" --password-stdin
+
+    - name: Levantar la api y la web desde la imagen, con PostGIS, RustFS y Mailpit
+      shell: bash
+      env:
+        OPCION: ${{ inputs.con-operadora == 'true' && '--con-operadora' || '' }}
+      run: bash infra/levantar-imagen.sh $OPCION
+
+    # El digest identifica la imagen por su contenido: es el mismo que corre en QA y producción.
+    - name: Anotar qué imagen se probó
+      shell: bash
+      run: |
+        {
+          echo "### Imagen probada (la misma que despliega Railway)"
+          echo
+          echo "| Imagen | Digest |"
+          echo "| --- | --- |"
+          for imagen in "$IMAGEN_API" "$IMAGEN_WEB"; do
+            digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$imagen")
+            echo "| \`${imagen##*/}\` | \`${digest#*@}\` |"
+          done
+        } >> "$GITHUB_STEP_SUMMARY"

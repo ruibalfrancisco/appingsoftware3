@@ -1,0 +1,43 @@
+# Pruebas sobre la imagen: la api y la web corren desde las imágenes de Docker del pipeline (las
+# mismas que despliega Railway), con la base, el bucket y Mailpit de docker-compose.yml al lado.
+# Va junto con ese archivo; lo levanta infra/levantar-imagen.sh (deploy.yml y tu compu).
+# Todas las credenciales de este archivo son solo de prueba.
+name: reclamos-imagen
+
+services:
+  api:
+    image: ${IMAGEN_API:?Falta IMAGEN_API, por ejemplo ghcr.io/<dueño>/reclamos-api:<commit>}
+    environment:
+      PORT: '8000'
+      DATABASE_URL: postgresql://reclamos:reclamos@db:5432/reclamos
+      FRONTEND_URL: http://localhost:8080 # los enlaces de los emails llevan a la web de abajo
+      EMAIL_BACKEND: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: '1025'
+      # La api llega al bucket por la red de Docker; el navegador, por el puerto publicado.
+      AWS_ENDPOINT_URL: http://fotos:9000
+      FOTOS_URL_PUBLICA: http://127.0.0.1:9000
+      AWS_ACCESS_KEY_ID: reclamos
+      AWS_SECRET_ACCESS_KEY: reclamos-local
+      AWS_S3_BUCKET_NAME: fotos
+      GEOCODIFICAR: 'false' # sin Nominatim: las pruebas no dependen de internet
+    ports:
+      - '127.0.0.1:8000:8000'
+    depends_on:
+      db:
+        condition: service_healthy
+      crear-bucket:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+
+  web:
+    image: ${IMAGEN_WEB:?Falta IMAGEN_WEB, por ejemplo ghcr.io/<dueño>/reclamos-web:<commit>}
+    environment:
+      PORT: '8080'
+      API_INTERNAL_URL: http://api:8000 # como en Railway: /api va a la api por la red privada
+      MAPA: simulado # sin teselas de OpenFreeMap: las pruebas no dependen de internet
+    ports:
+      - '127.0.0.1:8080:8080'
+    depends_on:
+      - api

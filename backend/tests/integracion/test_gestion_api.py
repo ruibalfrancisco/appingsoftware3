@@ -9,7 +9,7 @@ from sqlalchemy import Engine, text
 
 from app import municipales
 from app.almacenamiento import AlmacenEnMemoria
-from tests.integracion.conftest import CLAVE_DE_PRUEBA, crear_usuario, ingresar
+from tests.integracion.conftest import CLAVE_DE_PRUEBA, crear_usuario, es_url_de_foto, ingresar
 from tests.integracion.test_reclamos_api import foto_con_exif, reclamar
 
 ANA, BETO, OPERADORA = "30111222", "30222333", "20999888"
@@ -75,7 +75,7 @@ def test_cu07_tablero_de_mayor_a_menor_prioridad_y_a_igual_el_mas_antiguo(
     assert [f["numero"] for f in filas] == [apoyado, grave_viejo, grave_nuevo, leve]
     assert filas[0]["prioridad"] == 12
     assert filas[0]["cantidad_apoyos"] == 2
-    assert filas[0]["foto_url"].startswith("https://fotos.example/reclamos/")
+    assert es_url_de_foto(filas[0]["foto_url"])
     assert {"dni", "email"}.isdisjoint(filas[0])  # RNF-08
 
 
@@ -233,6 +233,7 @@ def test_detalle_de_gestion_ofrece_las_transiciones_y_responde_404(
     ]  # fmt: skip
 
 
+@pytest.mark.solo_codigo  # corre el script de alta, no la api
 def test_cu10_alta_de_operador_con_clave_inicial_y_baja(
     cliente: TestClient, base_limpia: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -272,6 +273,7 @@ def test_cu10_alta_de_operador_con_clave_inicial_y_baja(
     assert otra.status_code == 401
 
 
+@pytest.mark.solo_codigo  # corre el script de alta, no la api
 def test_cu10_sin_clave_inicial_imprime_un_enlace_para_elegirla(
     cliente: TestClient, base_limpia: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:

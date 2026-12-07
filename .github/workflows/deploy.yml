@@ -1,6 +1,7 @@
-# Entrega continua: cada push a main (un PR aprobado y mergeado) pasa por CI, se despliega a QA
-# (el ambiente "staging") con smoke test y pruebas de integración, y queda esperando la
-# aprobación manual para producción (ambiente "production" de GitHub).
+# Entrega continua: cada push a main (un PR aprobado y mergeado) construye las imágenes una sola
+# vez, las prueba (integración, smoke y e2e sobre la imagen), las despliega a QA (el ambiente
+# "staging") con smoke test y pruebas de integración, y queda esperando la aprobación manual para
+# producción (ambiente "production" de GitHub). QA y producción corren esas mismas imágenes.
 name: deploy
 
 on:
@@ -14,19 +15,136 @@ on:
 permissions:
   contents: read
 
+env:
+  # Las mismas versiones que ci.yml.
+  UV_VERSION: '0.13.9'
+  NODE_VERSION: '26'
+
 jobs:
   ci:
-    # Las mismas pruebas que en el PR, sobre el commit exacto que se va a desplegar.
+    # lint-y-tipos, unitarias y seguridad sobre el commit exacto que se va a desplegar; después,
+    # imagenes construye la api y la web y las publica en GHCR con el SHA como tag.
     uses: ./.github/workflows/ci.yml
+    with:
+      desde-deploy: true
     permissions:
       contents: read
       pull-requests: read
       checks: write # los informes de pruebas
       packages: write # el job imagenes publica en GHCR
 
+  # Las pruebas de integración del PR, ahora por HTTP contra la api que corre en la imagen.
+  integracion-imagen:
+    name: integracion (imagen)
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      checks: write # el informe de pruebas
+      packages: read # bajar las imágenes de GHCR
+    env:
+      # La api de la imagen y, para preparar y revisar cada prueba, la base, el bucket y Mailpit.
+      API_URL: http://127.0.0.1:8000
+      DATABASE_URL: postgresql://reclamos:reclamos@127.0.0.1:5432/reclamos
+      MAILPIT_URL: http://127.0.0.1:8025
+      AWS_ENDPOINT_URL: http://127.0.0.1:9000
+      AWS_ACCESS_KEY_ID: reclamos
+      AWS_SECRET_ACCESS_KEY: reclamos-local
+      AWS_S3_BUCKET_NAME: fotos
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/levantar-imagen
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Pruebas de integración contra la api de la imagen
+        working-directory: backend
+        run: |
+          uv sync --locked
+          uv run python -m pytest -m integracion -v --junitxml=reportes/integracion-imagen.xml \
+            -o junit_suite_name=integracion-imagen
+      - name: Publicar el informe
+        if: ${{ !cancelled() }}
+        uses: EnricoMi/publish-unit-test-result-action/linux@v2.26.0
+        with:
+          check_name: Informe · integración sobre la imagen
+          files: backend/reportes/integracion-imagen.xml
+          comment_mode: off
+      - name: Logs de los contenedores
+        if: failure()
+        run: docker compose -p reclamos-imagen -f infra/docker-compose.yml -f infra/docker-compose.imagen.yml logs api web
+
+  # El smoke y los recorridos e2e del PR, en un navegador, contra la web y la api de la imagen.
+  e2e-imagen:
+    name: e2e (imagen)
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      checks: write # el informe de pruebas
+      packages: read # bajar las imágenes de GHCR
+    env:
+      WEB_URL: http://localhost:8080
+      API_URL: http://localhost:8000
+      MAILPIT_URL: http://localhost:8025
+      EXPECTED_COMMIT: ${{ github.sha }}
+      # Operadora del back office para E2E-04 (solo existe en esta base de prueba).
+      OPERADOR_DNI: '20999888'
+      OPERADOR_CLAVE: clave-de-operadora-1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - uses: ./.github/actions/levantar-imagen
+        with:
+          con-operadora: 'true'
+      - name: Instalar Playwright
+        working-directory: e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Smoke contra la imagen
+        working-directory: e2e
+        env:
+          INFORME: smoke-imagen
+        run: npx playwright test --project=smoke
+      - name: E2E contra la imagen
+        working-directory: e2e
+        env:
+          INFORME: e2e-imagen
+        run: npx playwright test --project=e2e
+      - name: Publicar el informe
+        if: ${{ !cancelled() }}
+        uses: EnricoMi/publish-unit-test-result-action/linux@v2.26.0
+        with:
+          check_name: Informe · smoke y e2e sobre la imagen
+          files: e2e/reportes/*.xml
+          comment_mode: off
+      - name: Guardar el informe HTML
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: informe-e2e-imagen
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Logs de los contenedores
+        if: failure()
+        run: docker compose -p reclamos-imagen -f infra/docker-compose.yml -f infra/docker-compose.imagen.yml logs api web
+
   staging:
     name: QA (staging)
-    needs: ci
+    # Solo si la imagen pasó todas sus pruebas.
+    needs: [ci, integracion-imagen, e2e-imagen]
     # Hasta que Railway esté configurado (sección 6 de la guía), el despliegue se saltea.
     if: vars.RAILWAY_PROJECT_ID != ''
     runs-on: ubuntu-latest

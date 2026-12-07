@@ -38,6 +38,16 @@ server {
         try_files $uri =404;
     }
 
+    # Configuración que la web lee al arrancar (src/configuracion.ts), armada con las variables
+    # del contenedor: así la misma imagen sirve en Railway y en las pruebas sobre la imagen.
+    # MAPA=simulado solo en esas pruebas; en Railway queda vacía y la web usa el mapa real.
+    location = /config.js {
+        include /etc/nginx/snippets/seguridad.conf;
+        add_header Cache-Control "no-cache" always;
+        default_type application/javascript;
+        return 200 'window.configuracionWeb = { mapa: "${MAPA}" };';
+    }
+
     # Los archivos con hash en el nombre se pueden cachear para siempre.
     location /assets/ {
         include /etc/nginx/snippets/seguridad.conf;

@@ -5,6 +5,13 @@ name: ci
 on:
   pull_request:
   workflow_call:
+    inputs:
+      desde-deploy:
+        description: >-
+          Llamado desde deploy.yml: integracion y e2e no corren sobre el código, porque deploy.yml
+          los corre sobre la imagen que construye imagenes.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -157,6 +164,9 @@ jobs:
   integracion:
     name: integracion
     needs: [lint-y-tipos, unitarias]
+    # En el PR, sobre el código. Después del merge, deploy.yml corre estas mismas pruebas sobre la
+    # imagen (job "integracion (imagen)"), así que acá no se repiten.
+    if: ${{ !inputs.desde-deploy }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -219,6 +229,8 @@ jobs:
   e2e:
     name: e2e
     needs: [lint-y-tipos, unitarias]
+    # Igual que integracion: después del merge corre sobre la imagen, en deploy.yml.
+    if: ${{ !inputs.desde-deploy }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

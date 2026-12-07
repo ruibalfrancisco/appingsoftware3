@@ -29,22 +29,31 @@ docs/adr/   Decisiones de arquitectura con alternativas descartadas
 ```
 PR ──► ci.yml: lint-y-tipos + unitarias ──► integracion · e2e · imagenes (build) ──► merge a main
                 seguridad (en paralelo)
-main ──► deploy.yml: ci (imagenes publica en GHCR, tag = commit)
+main ──► deploy.yml: lint-y-tipos + unitarias + seguridad
+                    ──► imagenes: build una sola vez y publica en GHCR (tag = commit)
+                    ──► sobre esa imagen: integracion (imagen) · e2e (imagen) con smoke
                     ──► QA (staging en Railway, esa imagen): smoke + pruebas de integración
                     ──► aprobación manual ──► producción (la misma imagen) + smoke ──► tag vX.Y.Z
 ```
 
 - **ci.yml** corre en cada pull request; sus jobs son los checks obligatorios de `main`. Si fallan
-  las unitarias o el lint, el build de las imágenes y las demás pruebas no corren.
-- **deploy.yml** corre en cada push a `main`: repite el CI sobre el commit exacto (el job
-  `imagenes` construye las imágenes una sola vez y las publica en
-  [GHCR](https://github.com/ruibalfrancisco?tab=packages) con el commit como tag), despliega esa
-  imagen en QA (el ambiente `staging`) con el CLI de Railway, espera que `/health` informe ese
-  commit, corre el smoke test y las pruebas de integración contra QA, y queda esperando
-  aprobación en el ambiente `production` de GitHub. Producción recibe la misma imagen.
+  las unitarias o el lint, el build de las imágenes y las demás pruebas no corren. Acá la
+  integración y los e2e prueban el código del PR.
+- **deploy.yml** corre en cada push a `main`: repite lint, unitarias y seguridad sobre el commit
+  exacto, construye las imágenes una sola vez y las publica en
+  [GHCR](https://github.com/ruibalfrancisco?tab=packages) con el commit como tag. Después **baja
+  esas imágenes y les corre las pruebas de integración, el smoke y los e2e**, con PostGIS, un S3
+  (RustFS) y Mailpit al lado ([ADR 0010](docs/adr/0010-pruebas-sobre-la-imagen-antes-de-qa.md)).
+  Si pasan, despliega esa misma imagen en QA (el ambiente `staging`) con el CLI de Railway,
+  espera que `/health` informe ese commit, corre el smoke test y las pruebas de integración
+  contra QA, y queda esperando aprobación en el ambiente `production` de GitHub. Producción
+  recibe la misma imagen.
 - Cada etapa publica su **informe de pruebas** (JUnit XML): aparece como un check más
-  ("Informe · pruebas unitarias", "Informe · QA (smoke + integración)", etc.) y como tabla en el
-  resumen de la corrida. Los informes HTML y de cobertura quedan como artefactos de la corrida.
+  ("Informe · pruebas unitarias", "Informe · integración sobre la imagen",
+  "Informe · QA (smoke + integración)", etc.) y como tabla en el resumen de la corrida. Los
+  informes HTML y de cobertura quedan como artefactos de la corrida.
+- Para probar la imagen de un commit en tu compu: `IMAGEN_API=... IMAGEN_WEB=... bash
+  infra/levantar-imagen.sh` (ver el comentario del script).
 - La versión vive en `VERSION`. Después del smoke de producción se crea el tag `v<VERSION>` y
   las imágenes de GHCR reciben el tag `:<VERSION>`; para publicar una versión nueva, se sube
   `VERSION` en el PR.
