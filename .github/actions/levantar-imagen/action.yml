@@ -1,10 +1,17 @@
 name: Levantar la imagen de este commit
 description: >-
-  Baja de GHCR las imágenes de la api y la web de este commit (las mismas que después despliega
-  Railway) y las levanta con PostGIS, RustFS y Mailpit al lado, con infra/levantar-imagen.sh.
-  Deja la web en localhost:8080, la api en :8000, Mailpit en :8025 y el bucket en :9000.
+  Baja de GHCR las imágenes de la api y la web de este commit, por digest (las mismas que
+  después despliega Railway), y las levanta con PostGIS, RustFS y Mailpit al lado, con
+  infra/levantar-imagen.sh. Deja la web en localhost:8080, la api en :8000, Mailpit en :8025 y
+  el bucket en :9000.
 
 inputs:
+  imagen-api:
+    description: Imagen de la api por digest (ghcr.io/...@sha256:...), salida del job imagenes
+    required: true
+  imagen-web:
+    description: Imagen de la web por digest (ghcr.io/...@sha256:...), salida del job imagenes
+    required: true
   con-operadora:
     description: Crear la operadora del back office (OPERADOR_DNI y OPERADOR_CLAVE), para los e2e
     default: 'false'
@@ -12,16 +19,24 @@ inputs:
 runs:
   using: composite
   steps:
+    # Por digest y no por tag: se prueba exactamente la imagen que publicó el job imagenes.
     - name: Imágenes de este commit en GHCR
       shell: bash
       env:
         TOKEN: ${{ github.token }}
         USUARIO: ${{ github.actor }}
+        API: ${{ inputs.imagen-api }}
+        WEB: ${{ inputs.imagen-web }}
       run: |
-        duenio="${GITHUB_REPOSITORY_OWNER,,}" # GHCR exige minúsculas
+        for imagen in "$API" "$WEB"; do
+          if [[ "$imagen" != ghcr.io/*@sha256:* ]]; then
+            echo "::error::Se esperaba una imagen por digest (ghcr.io/...@sha256:...) y llegó '${imagen}'"
+            exit 1
+          fi
+        done
         {
-          echo "IMAGEN_API=ghcr.io/${duenio}/reclamos-api:${GITHUB_SHA}"
-          echo "IMAGEN_WEB=ghcr.io/${duenio}/reclamos-web:${GITHUB_SHA}"
+          echo "IMAGEN_API=${API}"
+          echo "IMAGEN_WEB=${WEB}"
         } >> "$GITHUB_ENV"
         echo "$TOKEN" | docker login ghcr.io -u "$USUARIO" --password-stdin
 
@@ -41,7 +56,7 @@ runs:
           echo "| Imagen | Digest |"
           echo "| --- | --- |"
           for imagen in "$IMAGEN_API" "$IMAGEN_WEB"; do
-            digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$imagen")
-            echo "| \`${imagen##*/}\` | \`${digest#*@}\` |"
+            nombre="${imagen##*/}"
+            echo "| \`${nombre%@*}\` | \`${imagen#*@}\` |"
           done
         } >> "$GITHUB_STEP_SUMMARY"

@@ -1,7 +1,7 @@
 # Pasos comunes para desplegar en un ambiente de Railway y verificarlo.
 # El job que la usa define RAILWAY_TOKEN (token de proyecto del ambiente) en su env.
 name: desplegar
-description: Despliega en Railway las imágenes de GHCR de este commit, espera la versión nueva y corre el smoke test.
+description: Despliega en Railway las imágenes de GHCR de este commit (por digest), espera la versión nueva y corre el smoke test.
 
 inputs:
   ambiente:
@@ -15,6 +15,12 @@ inputs:
     required: true
   api-url:
     description: URL pública del servicio api en ese ambiente
+    required: true
+  imagen-api:
+    description: Imagen de la api por digest (ghcr.io/...@sha256:...), salida del job imagenes
+    required: true
+  imagen-web:
+    description: Imagen de la web por digest (ghcr.io/...@sha256:...), salida del job imagenes
     required: true
 
 runs:
@@ -35,16 +41,32 @@ runs:
         railway --version
 
     # La infraestructura (.railway/railway.ts) llega a cada ambiente por el mismo camino que el
-    # código, y elige la imagen: la que el job `imagenes` publicó en GHCR para este commit.
-    # Railway no construye nada: descarga esa imagen. Sin --confirm-destructive, Railway rechaza
-    # cualquier cambio que borre recursos.
+    # código, y elige la imagen: la que el job `imagenes` publicó en GHCR para este commit, por
+    # digest. Railway no construye nada: descarga exactamente esa imagen, la misma que se probó.
+    # Sin --confirm-destructive, Railway rechaza cualquier cambio que borre recursos.
     - name: Aplicar infraestructura con las imágenes de este commit
       shell: bash
+      env:
+        IMAGEN_API: ${{ inputs.imagen-api }}
+        IMAGEN_WEB: ${{ inputs.imagen-web }}
       run: |
-        duenio="${GITHUB_REPOSITORY_OWNER,,}"
-        export IMAGEN_API="ghcr.io/${duenio}/reclamos-api:${GITHUB_SHA}"
-        export IMAGEN_WEB="ghcr.io/${duenio}/reclamos-web:${GITHUB_SHA}"
+        for imagen in "$IMAGEN_API" "$IMAGEN_WEB"; do
+          if [[ "$imagen" != ghcr.io/*@sha256:* ]]; then
+            echo "::error::Se esperaba una imagen por digest (ghcr.io/...@sha256:...) y llegó '${imagen}'"
+            exit 1
+          fi
+        done
         echo "Imágenes: ${IMAGEN_API} y ${IMAGEN_WEB}"
+        {
+          echo "### Desplegado en ${{ inputs.ambiente }}"
+          echo
+          echo "| Imagen | Digest |"
+          echo "| --- | --- |"
+          for imagen in "$IMAGEN_API" "$IMAGEN_WEB"; do
+            nombre="${imagen##*/}"
+            echo "| \`${nombre%@*}\` | \`${imagen#*@}\` |"
+          done
+        } >> "$GITHUB_STEP_SUMMARY"
         echo "DESPLIEGUE_DESDE=$(date -u +%s)" >> "$GITHUB_ENV"
         npm ci --prefix .railway --no-audit --no-fund
         railway config apply --environment "${{ inputs.ambiente }}" --yes

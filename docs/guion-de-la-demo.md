@@ -40,12 +40,12 @@ gh pr create --fill
 | 1. CI del PR | Los 6 checks y **"Informe · pruebas unitarias"**, con cada prueba y la cobertura | Pestaña *Checks* del PR, o *Summary* de la corrida | ~2,5 min |
 | 2. Merge | *Squash and merge*. Arranca `deploy` solo | *Actions* → deploy | — |
 | 3. Build | Job `imagenes`: después de lint y unitarias, construye las imágenes Docker **una sola vez** y las publica en GHCR con el commit como tag (el resumen del job muestra cada imagen con su digest) | Corrida de deploy → `ci / imagenes`; perfil → *Packages* | ~2,5 min (CI) |
-| 4. Pruebas sobre la imagen | Jobs **`integracion (imagen)`** y **`e2e (imagen)`**: bajan esa imagen de GHCR, la levantan con PostGIS, RustFS y Mailpit, y le corren la integración (70 pruebas), el smoke (5) y los e2e (11). Informes **"Informe · integración sobre la imagen"** e **"Informe · smoke y e2e sobre la imagen"**; el resumen muestra el digest probado | Corrida de deploy | se mide en la primera corrida |
-| 5. Deploy a QA | Job **"QA (staging)"**: infraestructura con la imagen de ese commit (Railway la descarga, no construye; el digest es el mismo del paso 4), espera del commit nuevo en `/health` y `/build_info.json` | Corrida de deploy; en Railway, *Deployments* del servicio | ~2,5 min |
+| 4. Pruebas sobre la imagen | Jobs **`integracion (imagen)`** y **`e2e (imagen)`**: bajan esa imagen de GHCR, la levantan con PostGIS, RustFS y Mailpit, y le corren la integración (70 pruebas), el smoke (5) y los e2e (11). Informes **"Informe · integración sobre la imagen"** e **"Informe · smoke y e2e sobre la imagen"**; el resumen muestra el digest probado | Corrida de deploy | ~2,5 min |
+| 5. Deploy a QA | Job **"QA (staging)"**: infraestructura con la imagen de ese commit **por digest** (Railway descarga exactamente la del paso 4, no construye; el resumen muestra el digest desplegado), espera del commit nuevo en `/health` y `/build_info.json` | Corrida de deploy; en Railway, *Deployments* del servicio | ~5 min |
 | 6. QA refleja el cambio | El cambio en la web de QA y el commit nuevo en `/api/health` | URL de QA | — |
 | 7. Pruebas de integración en QA | **"Informe · QA (smoke + integración)"** (10 pruebas) y el artefacto `informe-qa` (HTML de Playwright) | *Summary* de la corrida | incluido en el paso 5 |
 | 8. Aprobación manual | **Review deployments** → `production` → comentario → **Approve and deploy** | Corrida de deploy (*Waiting*) | — |
-| 9. Producción | Job "Producción", **"Informe · producción (smoke)"** (5 pruebas), el tag nuevo y el cambio en la URL de producción | Corrida, *Tags* y URL | ~2,5 min |
+| 9. Producción | Job "Producción", **"Informe · producción (smoke)"** (5 pruebas), el tag nuevo y el cambio en la URL de producción | Corrida, *Tags* y URL | ~1,5 min |
 
 Si el texto cambiado lo verifica alguna prueba, el CI del PR falla: es lo esperado. Se
 actualiza la prueba en el mismo PR y se muestra que el pipeline lo detectó.
@@ -99,7 +99,8 @@ Para limpiar: cerrar el PR y borrar la rama (`git switch main; git branch -D dem
 
 ## Métricas del pipeline
 
-Medidas el 1/12/2026 (promedio de las últimas corridas).
+CI medido el 1/12/2026 (promedio de las últimas corridas); CD medido en la corrida de la v1.2.0
+(7/12/2026).
 
 **Tiempos por job**
 
@@ -112,12 +113,12 @@ Medidas el 1/12/2026 (promedio de las últimas corridas).
 | CI | `imagenes` (después de las unitarias) | ~60 s |
 | CI | `e2e` (después de las unitarias) | ~1,5 min |
 | CI | **Total** (los jobs corren en paralelo) | **~2,5 min** |
-| CD | `integracion (imagen)` y `e2e (imagen)`, en paralelo (desde la v1.2.0) | se mide en la primera corrida |
-| CD | QA (staging): deploy + smoke + integración | ~2,5 min |
-| CD | Producción: deploy + smoke | ~2,5 min |
+| CD | `integracion (imagen)` | ~2,5 min |
+| CD | `e2e (imagen)` (en paralelo con la anterior) | ~2 min |
+| CD | QA (staging): deploy + smoke + integración | ~5 min |
+| CD | Producción: deploy + smoke + tag | ~1,5 min |
 
-**Merge → QA probado:** ~5 minutos hasta la v1.1.0, más las pruebas sobre la imagen desde la
-v1.2.0. **Aprobación → producción:** ~2,5 minutos.
+**Merge → QA probado:** ~10 minutos. **Aprobación → producción:** ~1,5 minutos.
 
 **Pruebas y cobertura**
 
