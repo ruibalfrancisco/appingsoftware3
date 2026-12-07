@@ -20,13 +20,17 @@ railway config apply --environment staging        # aplica después de confirmar
 > `railway.ts`. Nunca quites `PostGIS` ni `postgis-volume`.
 
 `api` y `web` no se construyen en Railway: despliegan la imagen que el CI publicó en GHCR
-(ADR 0009). El pipeline la elige con `IMAGEN_API` e `IMAGEN_WEB`. Para un `plan` local,
-definilas con el commit que está desplegado (lo dice `/api/health`); si no, el plan se corta:
+(ADR 0009), nombrada por su digest (`ghcr.io/...@sha256:...`, ADR 0011). El pipeline la elige
+con `IMAGEN_API` e `IMAGEN_WEB`. Para un `plan` local, definilas con el commit que está
+desplegado (lo dice `/api/health`); si no, el plan se corta. Este bloque busca el digest de cada
+imagen en GHCR:
 
 ```powershell
 $sha = "<commit completo>"
-$env:IMAGEN_API = "ghcr.io/ruibalfrancisco/reclamos-api:$sha"
-$env:IMAGEN_WEB = "ghcr.io/ruibalfrancisco/reclamos-web:$sha"
+foreach ($s in "api", "web") {
+  $img = "ghcr.io/ruibalfrancisco/reclamos-$s"
+  Set-Item "env:IMAGEN_$($s.ToUpper())" ("$img@" + (docker buildx imagetools inspect "${img}:$sha" --format '{{.Manifest.Digest}}'))
+}
 ```
 
 No apliques a mano: un `apply` cambia la imagen que corre en ese ambiente. Eso lo hace el

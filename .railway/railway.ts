@@ -16,12 +16,13 @@ const REINICIO = { restartPolicyType: 'ON_FAILURE', restartPolicyMaxRetries: 3 }
 
 // api y web no se construyen en Railway: el job `imagenes` del CI construye cada imagen una sola
 // vez y la publica en GHCR con el commit como tag. El pipeline elige cuál desplegar con
-// IMAGEN_API e IMAGEN_WEB, así QA y producción corren exactamente la misma imagen.
+// IMAGEN_API e IMAGEN_WEB, por digest (ghcr.io/...@sha256:...): así QA y producción corren
+// exactamente la imagen que se probó, aunque el tag después apunte a otra.
 function imagenDelPipeline(variable: 'IMAGEN_API' | 'IMAGEN_WEB') {
   const imagen = process.env[variable]
   if (!imagen) {
     throw new Error(
-      `Falta ${variable} (ghcr.io/<dueño>/reclamos-...:<commit>). La define el pipeline; ` +
+      `Falta ${variable} (ghcr.io/<dueño>/reclamos-...@sha256:...). La define el pipeline; ` +
         'para un plan local, ver .railway/README.md',
     )
   }

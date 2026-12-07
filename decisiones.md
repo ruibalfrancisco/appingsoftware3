@@ -44,7 +44,7 @@ Cumple lo que pide la consigna:
                                    │ los 6 jobs son checks obligatorios para mergear
                                    ▼
  merge a main ──► deploy.yml: lint-y-tipos + unitarias + seguridad otra vez
-                    ──► imagenes: build UNA vez, publica en GHCR (tag = commit)
+                    ──► imagenes: build UNA vez, publica en GHCR (tag = commit, se sigue por digest)
                     ──► integracion (imagen) · e2e (imagen): las pruebas corren contra esa imagen
                     ──► QA: Railway despliega esa imagen + smoke + pruebas de integración
                     ──► aprobación manual ──► Producción: la MISMA imagen + smoke ──► tag vX.Y.Z
@@ -142,13 +142,14 @@ contra el código: esas mismas pruebas corren después contra la imagen (4.2).
    - **`e2e (imagen)`**: el smoke y los 11 recorridos E2E en Chromium contra la web de la
      imagen, que reenvía `/api` a la api de la imagen.
 
-   El resumen de la corrida anota el digest de cada imagen probada: es el mismo que corre
-   después en QA y producción. Si algo falla, QA no se despliega.
+   Bajan la imagen **por digest** (ADR 0011), el que informó el job `imagenes` al publicarla,
+   y el resumen de la corrida lo anota: es el mismo que se despliega después en QA y
+   producción. Si algo falla, QA no se despliega.
 3. **QA (staging)**, automático:
    - aplica la infraestructura (`railway config apply`) apuntando `api` y `web` a las imágenes
-     de GHCR de este commit (`reclamos-api:<sha>` y `reclamos-web:<sha>`). Railway no construye:
-     descarga esa imagen. Sin `--confirm-destructive`, Railway rechaza cualquier cambio que
-     borre recursos;
+     de GHCR de este commit **por digest** (`reclamos-api@sha256:…` y `reclamos-web@sha256:…`,
+     ADR 0011). Railway no construye: descarga exactamente esa imagen, la que se probó. Sin
+     `--confirm-destructive`, Railway rechaza cualquier cambio que borre recursos;
    - conecta el bucket de fotos a la `api` por referencia. Si el bucket no está desplegado en
      ese ambiente, el deploy se corta acá, antes de publicar nada;
    - Railway corre `alembic upgrade head` antes de pasarle tráfico a la versión nueva. Si las
@@ -156,14 +157,16 @@ contra el código: esas mismas pruebas corren después contra la imagen (4.2).
    - espera hasta que la api (`/health`) y la web (`/build_info.json`) informen el commit
      nuevo, corre el smoke test y las pruebas de integración en QA, y publica los informes.
 4. **Producción**: espera la aprobación manual. Después despliega **la misma imagen** que pasó
-   por QA (mismo tag, mismo digest) y corre solo el smoke test, que no escribe datos.
+   por QA (mismo digest) y corre solo el smoke test, que no escribe datos.
 5. **Tag `vX.Y.Z`**: con producción verificada, crea el tag SemVer a partir del archivo
-   `VERSION` y le agrega a las imágenes de GHCR el tag `:X.Y.Z`, sin reconstruirlas. Para
+   `VERSION` y le agrega a esas imágenes (por digest) el tag `:X.Y.Z` en GHCR, sin
+   reconstruirlas. Para
    publicar una versión nueva se sube `VERSION` en el PR.
 
-**Tiempos medidos** (promedio de las corridas de la v1.1.0): el CI completo tarda unos 2,5
-minutos, desplegar y probar QA otros 2,5, y producción 2,5 más. Desde la v1.2.0 se suman las
-pruebas sobre la imagen, que corren en paralelo y agregan unos minutos antes de QA.
+**Tiempos medidos** (corrida de la v1.2.0): lint, unitarias e `imagenes` tardan unos 2,5
+minutos; las pruebas sobre la imagen, en paralelo, 2,5 más; desplegar y probar QA, 5. Un cambio
+llega a QA, probado, unos **10 minutos después del merge**, y a producción poco más de un
+minuto después de aprobar.
 
 **Otras decisiones del CD**
 
@@ -288,6 +291,7 @@ Resumen; el detalle está en cada ADR.
 | [0008](docs/adr/0008-mapa-con-openstreetmap.md) | Mapa con OpenStreetMap | Google Maps pedía pago por adelantado; MapLibre y OpenFreeMap son gratis y sin key |
 | [0009](docs/adr/0009-railway-despliega-la-imagen-de-ghcr.md) | Build único: Railway despliega la imagen de GHCR | Lo que se prueba en QA es byte a byte lo que llega a producción, atado a su commit |
 | [0010](docs/adr/0010-pruebas-sobre-la-imagen-antes-de-qa.md) | Integración, smoke y e2e sobre la imagen antes de QA | Se prueba el artefacto que se despliega, no solo el código; la misma imagen sigue a QA y producción |
+| [0011](docs/adr/0011-las-imagenes-se-siguen-por-digest.md) | Las imágenes se prueban y se despliegan por digest | El tag se puede mover; el digest nombra una sola imagen. Lo probado es, por construcción, lo desplegado |
 
 Otras decisiones de diseño:
 

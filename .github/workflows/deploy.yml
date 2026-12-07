@@ -23,7 +23,8 @@ env:
 jobs:
   ci:
     # lint-y-tipos, unitarias y seguridad sobre el commit exacto que se va a desplegar; después,
-    # imagenes construye la api y la web y las publica en GHCR con el SHA como tag.
+    # imagenes construye la api y la web y las publica en GHCR con el SHA como tag. Sus salidas
+    # imagen-api e imagen-web nombran esas imágenes por digest: es lo que se prueba y se despliega.
     uses: ./.github/workflows/ci.yml
     with:
       desde-deploy: true
@@ -55,6 +56,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/levantar-imagen
+        with:
+          imagen-api: ${{ needs.ci.outputs.imagen-api }}
+          imagen-web: ${{ needs.ci.outputs.imagen-web }}
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           version: ${{ env.UV_VERSION }}
@@ -104,6 +108,8 @@ jobs:
           cache-dependency-path: e2e/package-lock.json
       - uses: ./.github/actions/levantar-imagen
         with:
+          imagen-api: ${{ needs.ci.outputs.imagen-api }}
+          imagen-web: ${{ needs.ci.outputs.imagen-web }}
           con-operadora: 'true'
       - name: Instalar Playwright
         working-directory: e2e
@@ -168,6 +174,8 @@ jobs:
           proyecto: ${{ vars.RAILWAY_PROJECT_ID }}
           web-url: ${{ vars.WEB_URL }}
           api-url: ${{ vars.API_URL }}
+          imagen-api: ${{ needs.ci.outputs.imagen-api }}
+          imagen-web: ${{ needs.ci.outputs.imagen-web }}
 
       # Con la versión nueva ya publicada en QA: recorridos contra la web, la API, la base y el
       # bucket de ese ambiente, con una cuenta de prueba que solo existe en QA.
@@ -201,7 +209,7 @@ jobs:
 
   production:
     name: Producción
-    needs: staging
+    needs: [ci, staging] # ci: las imágenes por digest
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Si hay una aprobación pendiente de una versión anterior, esta espera detrás. Conviene
@@ -227,6 +235,8 @@ jobs:
           proyecto: ${{ vars.RAILWAY_PROJECT_ID }}
           web-url: ${{ vars.WEB_URL }}
           api-url: ${{ vars.API_URL }}
+          imagen-api: ${{ needs.ci.outputs.imagen-api }}
+          imagen-web: ${{ needs.ci.outputs.imagen-web }}
       - name: Publicar el informe del smoke test
         if: ${{ !cancelled() }}
         uses: EnricoMi/publish-unit-test-result-action/linux@v2.26.0
@@ -236,11 +246,14 @@ jobs:
           comment_mode: off
 
       # El tag de Git y el de las imágenes apuntan al mismo commit: v1.2.3 en el repo y :1.2.3 en
-      # GHCR (sin reconstruir: es la misma imagen que ya pasó por QA y está en producción).
+      # GHCR (sin reconstruir: es la misma imagen, por digest, que ya pasó por QA y está en
+      # producción).
       - name: Etiquetar la versión (SemVer desde el archivo VERSION)
         env:
           TOKEN: ${{ github.token }}
           USUARIO: ${{ github.actor }}
+          IMAGEN_API: ${{ needs.ci.outputs.imagen-api }}
+          IMAGEN_WEB: ${{ needs.ci.outputs.imagen-web }}
         run: |
           version="$(tr -d '[:space:]' < VERSION)"
           tag="v${version}"
@@ -254,9 +267,8 @@ jobs:
           git push origin "${tag}"
           echo "$TOKEN" | docker login ghcr.io -u "$USUARIO" --password-stdin
           duenio="${GITHUB_REPOSITORY_OWNER,,}"
-          for imagen in reclamos-api reclamos-web; do
-            docker buildx imagetools create --tag "ghcr.io/${duenio}/${imagen}:${version}" \
-              "ghcr.io/${duenio}/${imagen}:${GITHUB_SHA}"
+          for imagen in "$IMAGEN_API" "$IMAGEN_WEB"; do
+            docker buildx imagetools create --tag "${imagen%@*}:${version}" "$imagen"
           done
           {
             echo "### Publicado ${tag} en producción"

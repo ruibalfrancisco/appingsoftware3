@@ -6,6 +6,9 @@
 #   IMAGEN_WEB=ghcr.io/<dueño>/reclamos-web:<commit> \
 #   bash infra/levantar-imagen.sh [--con-operadora]
 #
+# deploy.yml las pasa por digest (ghcr.io/<dueño>/reclamos-api@sha256:<digest>): así prueba
+# exactamente la imagen que publicó el job imagenes. En tu compu sirve cualquiera de las dos.
+#
 # Queda la web en http://localhost:8080, la api en :8000, Mailpit en :8025 y el bucket en :9000.
 # Usa los mismos puertos que el entorno de desarrollo (infra/docker-compose.yml): bajalo antes.
 # Para borrar todo: docker compose -p reclamos-imagen down -v

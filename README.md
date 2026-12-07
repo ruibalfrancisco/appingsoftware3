@@ -30,7 +30,7 @@ docs/adr/   Decisiones de arquitectura con alternativas descartadas
 PR ──► ci.yml: lint-y-tipos + unitarias ──► integracion · e2e · imagenes (build) ──► merge a main
                 seguridad (en paralelo)
 main ──► deploy.yml: lint-y-tipos + unitarias + seguridad
-                    ──► imagenes: build una sola vez y publica en GHCR (tag = commit)
+                    ──► imagenes: build una sola vez y publica en GHCR (se sigue por digest)
                     ──► sobre esa imagen: integracion (imagen) · e2e (imagen) con smoke
                     ──► QA (staging en Railway, esa imagen): smoke + pruebas de integración
                     ──► aprobación manual ──► producción (la misma imagen) + smoke ──► tag vX.Y.Z
