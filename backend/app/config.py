@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     aws_s3_bucket_name: str = "fotos"
     # RustFS necesita "path" (http://host/bucket/clave); en la nube puede ser "virtual".
     aws_s3_addressing_style: Literal["path", "virtual", "auto"] = "path"
+    # Dirección del bucket que ve el navegador, solo si no es la misma que usa la api. Pasa en
+    # Docker (pruebas sobre la imagen): la api llega a RustFS como http://fotos:9000 y el
+    # navegador como http://localhost:9000. En Railway queda vacía.
+    fotos_url_publica: str = ""
 
     @model_validator(mode="after")
     def _secretos_obligatorios_en_railway(self) -> "Settings":

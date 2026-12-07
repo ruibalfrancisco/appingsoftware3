@@ -39,12 +39,13 @@ gh pr create --fill
 | --- | --- | --- | --- |
 | 1. CI del PR | Los 6 checks y **"Informe · pruebas unitarias"**, con cada prueba y la cobertura | Pestaña *Checks* del PR, o *Summary* de la corrida | ~2,5 min |
 | 2. Merge | *Squash and merge*. Arranca `deploy` solo | *Actions* → deploy | — |
-| 3. Build | Job `imagenes`: construye las imágenes Docker **una sola vez**, las prueba y las publica en GHCR con el commit como tag (el resumen del job muestra cada imagen con su digest) | Corrida de deploy → `ci / imagenes`; perfil → *Packages* | ~2,5 min (CI) |
-| 4. Deploy a QA | Job **"QA (staging)"**: infraestructura con la imagen de ese commit (Railway la descarga, no construye), espera del commit nuevo en `/health` y `/build_info.json` | Corrida de deploy; en Railway, *Deployments* del servicio | ~2,5 min |
-| 5. QA refleja el cambio | El cambio en la web de QA y el commit nuevo en `/api/health` | URL de QA | — |
-| 6. Pruebas de integración en QA | **"Informe · QA (smoke + integración)"** (10 pruebas) y el artefacto `informe-qa` (HTML de Playwright) | *Summary* de la corrida | incluido en el paso 4 |
-| 7. Aprobación manual | **Review deployments** → `production` → comentario → **Approve and deploy** | Corrida de deploy (*Waiting*) | — |
-| 8. Producción | Job "Producción", **"Informe · producción (smoke)"** (5 pruebas), el tag nuevo y el cambio en la URL de producción | Corrida, *Tags* y URL | ~2,5 min |
+| 3. Build | Job `imagenes`: después de lint y unitarias, construye las imágenes Docker **una sola vez** y las publica en GHCR con el commit como tag (el resumen del job muestra cada imagen con su digest) | Corrida de deploy → `ci / imagenes`; perfil → *Packages* | ~2,5 min (CI) |
+| 4. Pruebas sobre la imagen | Jobs **`integracion (imagen)`** y **`e2e (imagen)`**: bajan esa imagen de GHCR, la levantan con PostGIS, RustFS y Mailpit, y le corren la integración (70 pruebas), el smoke (5) y los e2e (11). Informes **"Informe · integración sobre la imagen"** e **"Informe · smoke y e2e sobre la imagen"**; el resumen muestra el digest probado | Corrida de deploy | se mide en la primera corrida |
+| 5. Deploy a QA | Job **"QA (staging)"**: infraestructura con la imagen de ese commit (Railway la descarga, no construye; el digest es el mismo del paso 4), espera del commit nuevo en `/health` y `/build_info.json` | Corrida de deploy; en Railway, *Deployments* del servicio | ~2,5 min |
+| 6. QA refleja el cambio | El cambio en la web de QA y el commit nuevo en `/api/health` | URL de QA | — |
+| 7. Pruebas de integración en QA | **"Informe · QA (smoke + integración)"** (10 pruebas) y el artefacto `informe-qa` (HTML de Playwright) | *Summary* de la corrida | incluido en el paso 5 |
+| 8. Aprobación manual | **Review deployments** → `production` → comentario → **Approve and deploy** | Corrida de deploy (*Waiting*) | — |
+| 9. Producción | Job "Producción", **"Informe · producción (smoke)"** (5 pruebas), el tag nuevo y el cambio en la URL de producción | Corrida, *Tags* y URL | ~2,5 min |
 
 Si el texto cambiado lo verifica alguna prueba, el CI del PR falla: es lo esperado. Se
 actualiza la prueba en el mismo PR y se muestra que el pipeline lo detectó.
@@ -111,20 +112,22 @@ Medidas el 1/12/2026 (promedio de las últimas corridas).
 | CI | `imagenes` (después de las unitarias) | ~60 s |
 | CI | `e2e` (después de las unitarias) | ~1,5 min |
 | CI | **Total** (los jobs corren en paralelo) | **~2,5 min** |
+| CD | `integracion (imagen)` y `e2e (imagen)`, en paralelo (desde la v1.2.0) | se mide en la primera corrida |
 | CD | QA (staging): deploy + smoke + integración | ~2,5 min |
 | CD | Producción: deploy + smoke | ~2,5 min |
 
-**Merge → QA probado:** ~5 minutos. **Aprobación → producción:** ~2,5 minutos.
+**Merge → QA probado:** ~5 minutos hasta la v1.1.0, más las pruebas sobre la imagen desde la
+v1.2.0. **Aprobación → producción:** ~2,5 minutos.
 
 **Pruebas y cobertura**
 
 | | Cantidad | Cobertura |
 | --- | ---: | --- |
-| Unitarias backend | 160 | 100 % del dominio (umbral 80 %); 67 % de todo el backend |
+| Unitarias backend | 162 | 100 % del dominio (umbral 80 %); 67 % de todo el backend |
 | Unitarias frontend | 106 | 94 % de líneas (umbral 70 %) |
-| Integración backend | 77 | 90 % de todo el backend |
+| Integración backend | 77 (70 de ellas también sobre la imagen) | 90 % de todo el backend |
 | E2E (incluye accesibilidad) | 11 | 12 pantallas revisadas con axe |
-| Smoke (QA y producción) | 5 | — |
+| Smoke (imagen, QA y producción) | 5 | — |
 | Integración en QA | 5 | — |
 
 **Historia del repositorio** (al 1/12/2026): 26 PRs mergeados, todos con el CI en verde;

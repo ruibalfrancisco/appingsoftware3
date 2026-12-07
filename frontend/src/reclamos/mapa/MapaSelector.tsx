@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react'
+import { usaMapaSimulado } from '../../configuracion'
 import type { Posicion } from '../api'
 import type { Anillo } from '../geocerca'
 import MapaSimulado from './MapaSimulado'
@@ -17,11 +18,11 @@ export interface PropsMapa {
 const MapaOSM = lazy(() => import('./MapaOSM'))
 
 /**
- * Mapa real de OpenStreetMap, salvo con VITE_MAPA=simulado (CI y pruebas): ahí un mapa
+ * Mapa real de OpenStreetMap, salvo en las pruebas (VITE_MAPA o MAPA=simulado): ahí un mapa
  * simulado que se maneja con botones y teclado, sin red y sin depender de terceros.
  */
 export default function MapaSelector(props: PropsMapa) {
-  if (import.meta.env.VITE_MAPA === 'simulado') {
+  if (usaMapaSimulado()) {
     return <MapaSimulado key={`${props.centro.latitud},${props.centro.longitud}`} {...props} />
   }
   return (

@@ -1,8 +1,12 @@
+import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, text
+
+# Corren las migraciones del código, no las de la imagen (esas las corre la imagen al arrancar).
+pytestmark = pytest.mark.solo_codigo
 
 
 def revision_actual(motor: Engine) -> str | None:

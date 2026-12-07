@@ -27,7 +27,9 @@ RUN if [ -n "$COMMIT" ]; then \
 
 # PORT lo define Railway. API_INTERNAL_URL apunta a la API por la red privada, por ejemplo
 # http://api.railway.internal:8080 (en Railway es una referencia a las variables de api).
+# MAPA=simulado solo en las pruebas sobre la imagen (deploy.yml); vacía, la web usa el mapa real.
 ENV PORT=8080 \
     API_INTERNAL_URL=http://localhost:8000 \
+    MAPA="" \
     NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 EXPOSE 8080

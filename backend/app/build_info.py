@@ -1,6 +1,6 @@
 """Versión y commit que están corriendo (RNF-09: /health dice siempre qué versión hay desplegada).
 
-El pipeline de despliegue escribe `build_info.json` antes de subir el código a Railway.
+El Dockerfile escribe `build_info.json` al construir la imagen, con VERSION y COMMIT.
 En local ese archivo no existe y se usan valores de desarrollo.
 """
 

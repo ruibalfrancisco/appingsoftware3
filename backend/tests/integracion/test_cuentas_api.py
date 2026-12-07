@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from app.correo import EnviadorEnMemoria
+from tests.integracion.conftest import nuevo_cliente
 
 VECINA: dict[str, Any] = {
     "dni": "30.123.456",
@@ -223,7 +224,7 @@ def test_cu11_restablecer_cambia_la_clave_y_cierra_las_otras_sesiones(
 ) -> None:
     registrar_y_verificar(cliente, correos)
     credenciales = {"identificador": "30123456", "password": VECINA["password"]}
-    with TestClient(cliente.app) as otro_dispositivo:
+    with nuevo_cliente() as otro_dispositivo:
         assert otro_dispositivo.post("/auth/ingreso", json=credenciales).status_code == 200
 
         cliente.post("/auth/recuperar", json={"email": VECINA["email"]})

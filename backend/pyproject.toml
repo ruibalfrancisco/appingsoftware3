@@ -63,7 +63,10 @@ plugins = ["pydantic.mypy"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
-markers = ["integracion: necesita PostgreSQL con PostGIS (DATABASE_URL)"]
+markers = [
+    "integracion: necesita PostgreSQL con PostGIS (DATABASE_URL)",
+    "solo_codigo: prueba el código por dentro; se saltea contra la imagen (API_URL)",
+]
 
 [tool.coverage.run]
 branch = true

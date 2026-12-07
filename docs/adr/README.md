@@ -15,6 +15,7 @@ la decisión cambia, se escribe uno nuevo que lo reemplaza.
 | [0007](0007-la-web-hace-de-proxy-de-la-api.md) | La web hace de proxy de la API (cookies propias) | Aceptada |
 | [0008](0008-mapa-con-openstreetmap.md) | Mapa con OpenStreetMap en lugar de Google Maps | Aceptada |
 | [0009](0009-railway-despliega-la-imagen-de-ghcr.md) | Build único: Railway despliega la imagen de GHCR | Aceptada (reemplaza el `railway up` del 0003) |
+| [0010](0010-pruebas-sobre-la-imagen-antes-de-qa.md) | Integración, smoke y e2e sobre la imagen, antes de QA | Aceptada (amplía el 0009) |
 
 Pendientes de escribir (ver "Decisiones a justificar" en el documento de requerimientos):
 PostGIS para distancias y geocerca, prioridad con logaritmo, base

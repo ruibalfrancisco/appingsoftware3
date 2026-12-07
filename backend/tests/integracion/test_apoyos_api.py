@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
-from tests.integracion.conftest import crear_usuario, ingresar
+from tests.integracion.conftest import crear_usuario, es_url_de_foto, ingresar
 from tests.integracion.test_reclamos_api import CENTRO, reclamar
 
 BACHE, LUMINARIA, SEMAFORO = 1, 2, 5
@@ -69,7 +69,7 @@ def test_it02_similares_a_49_m_si_a_51_m_no_ni_otros_tipos_ni_cerrados(
     assert [r["numero"] for r in encontrados] == [a_49]
     assert encontrados[0]["distancia_m"] == 49
     assert encontrados[0]["cantidad_apoyos"] == 1
-    assert encontrados[0]["foto_url"].startswith("https://fotos.example/reclamos/")
+    assert es_url_de_foto(encontrados[0]["foto_url"])
     assert encontrados[0]["es_propio"] is False
     assert encontrados[0]["ya_apoyado"] is False
     assert "30111222" not in str(encontrados)  # RNF-08

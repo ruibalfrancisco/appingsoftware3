@@ -12,7 +12,7 @@ from sqlalchemy import Engine, text
 
 from app.almacenamiento import AlmacenEnMemoria, AlmacenS3
 from app.config import Settings
-from tests.integracion.conftest import crear_usuario, ingresar
+from tests.integracion.conftest import crear_usuario, es_url_de_foto, ingresar
 
 CENTRO = {"latitud": -31.2945, "longitud": -64.2955}
 CORDOBA_CAPITAL = {"latitud": -31.4167, "longitud": -64.1833}
@@ -107,7 +107,7 @@ def test_it09_la_foto_guardada_no_tiene_exif_y_el_detalle_no_expone_datos_person
     assert detalle["es_propio"] is True
     assert detalle["tipo"]["codigo"] == "bache"
     assert detalle["latitud"] == pytest.approx(CENTRO["latitud"])
-    assert detalle["fotos"][0]["url"].startswith("https://fotos.example/reclamos/")
+    assert es_url_de_foto(detalle["fotos"][0]["url"])
     texto = str(detalle)
     assert "30111222" not in texto and "vecina@ejemplo.com" not in texto  # RNF-08
 
@@ -190,7 +190,7 @@ def test_mis_reclamos_lista_solo_los_propios_del_mas_nuevo_al_mas_viejo_con_su_u
     assert mios[0]["direccion"] is None
     assert mios[1]["direccion"] == "San Martín 450"
     assert mios[1]["longitud"] == pytest.approx(CENTRO["longitud"])
-    assert all(r["foto_url"].startswith("https://fotos.example/reclamos/") for r in mios)
+    assert all(es_url_de_foto(r["foto_url"]) for r in mios)
     assert all(r["estado"] == "PENDIENTE" and r["cantidad_apoyos"] == 1 for r in mios)
     assert "30111222" not in str(mios)  # RNF-08
 
@@ -238,6 +238,7 @@ def test_health_fotos_contra_el_bucket_s3_real(cliente: TestClient) -> None:
     assert respuesta.json() == {"status": "ok"}
 
 
+@pytest.mark.solo_codigo  # simula Nominatim dentro del proceso de la api
 def test_rf10_direccion_del_pin_solo_con_sesion(
     vecina: TestClient, cliente_con_almacen: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -252,6 +253,7 @@ def test_rf10_direccion_del_pin_solo_con_sesion(
     assert vecina.get("/direccion", params={"latitud": 200, "longitud": 0}).status_code == 422
 
 
+@pytest.mark.solo_codigo  # simula Nominatim dentro del proceso de la api
 def test_rf10_sin_direccion_escrita_el_reclamo_guarda_la_del_pin(
     vecina: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

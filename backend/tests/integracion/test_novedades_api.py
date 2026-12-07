@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
-from tests.integracion.conftest import crear_usuario, ingresar
+from tests.integracion.conftest import crear_usuario, es_url_de_foto, ingresar
 from tests.integracion.test_gestion_api import ANA, BETO, OPERADORA, cambiar
 from tests.integracion.test_reclamos_api import reclamar
 
@@ -124,7 +124,7 @@ def test_rf19_reclamos_que_apoye_del_apoyo_mas_nuevo_al_mas_viejo_sin_los_propio
     assert [r["numero"] for r in apoyados] == [primero, segundo]
     assert propio not in [r["numero"] for r in apoyados]
     assert apoyados[0]["cantidad_apoyos"] == 2
-    assert apoyados[0]["foto_url"].startswith("https://fotos.example/reclamos/")
+    assert es_url_de_foto(apoyados[0]["foto_url"])
     assert {"latitud", "longitud", "estado"} <= set(apoyados[0])
     assert [r["numero"] for r in barrio.get("/reclamos/mios").json()] == [propio]
     ingresar(barrio, ANA)
